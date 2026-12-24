@@ -1,0 +1,30 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+src-tauri/target/
+src-tauri/gen/
+target/
+
+# logs & local data
+*.log
+.clips/
+recordings/
+*.mp4
+!src-tauri/icons/**
+
+# env
+.env
+.env.local
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# local tool state
+.playwright-mcp/
+.claude/
+

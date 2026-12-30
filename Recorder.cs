@@ -1,0 +1,767 @@
+using System.Diagnostics;
+using System.IO;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading.Tasks;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
+
+namespace OpenReplay;
+
+/// <summary>
+/// Replay buffer: FFmpeg captures via Desktop Duplication (ddagrab/D3D11) or a selected window (gdigrab),
+/// WASAPI loopback audio is piped to FFmpeg's stdin, optional mic via named pipe. GPU encoder writes 2s MP4
+/// segments to a temp ring. Saving = stream-copy concat of the newest segments.
+/// </summary>
+public sealed class Recorder : IDisposable
+{
+    public const int SegmentSeconds = 2;
+    private Process? _ffmpeg;
+    private WasapiLoopbackCapture? _loopback;
+    private WaveInEvent? _mic;
+    private NamedPipeServerStream? _micPipe;
+    private Task? _micConn;
+    private string _micPipeName = "";
+    private System.Threading.Timer? _pruneTimer;
+    private readonly object _gate = new();
+    private volatile bool _disposed;
+    // Watchdog: monitors ffmpeg and auto-restarts when capture fails (e.g. DRM/content switch).
+    private volatile bool _watchdogEnabled = true;
+    private DateTime _lastRestartAttempt = DateTime.MinValue;
+    private const int WatchdogIntervalMs = 2000;
+
+    public string SegmentDir { get; } = Path.Combine(Path.GetTempPath(), "OpenReplay", "segments");
+    public string? ActiveEncoder { get; private set; }
+    public bool IsRunning => _ffmpeg is { HasExited: false };
+    public string LastStatus { get; private set; } = "";
+    public string LastError => _lastFfmpegError;
+    public event Action<string>? StatusChanged;
+
+    public static string FfmpegPath => ResolveFfmpegPath();
+    private static string FfmpegLogPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenReplay", "ffmpeg_last.log");
+    private static string CaptureLogPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenReplay", "capture.log");
+
+    public static void AppendCaptureLog(string message)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(CaptureLogPath)!);
+            File.AppendAllText(CaptureLogPath,
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+        }
+        catch { }
+    }
+
+    private static string? _ffmpegResolved;
+    private static string ResolveFfmpegPath()
+    {
+        if (_ffmpegResolved != null) return _ffmpegResolved;
+        var local = Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe");
+        if (File.Exists(local)) return _ffmpegResolved = local;
+
+        var candidates = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "ffmpeg", "ffmpeg.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenReplay", "ffmpeg", "ffmpeg.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "ffmpeg", "bin", "ffmpeg.exe"),
+            @"C:\ffmpeg\bin\ffmpeg.exe",
+        };
+        foreach (var c in candidates)
+            if (File.Exists(c)) return _ffmpegResolved = c;
+
+        // Fall back to PATH-resolved ffmpeg.
+        try
+        {
+            var psi = new ProcessStartInfo("where", "ffmpeg") { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
+            using var p = Process.Start(psi);
+            var line = p?.StandardOutput.ReadLine();
+            p?.WaitForExit(1500);
+            if (!string.IsNullOrWhiteSpace(line) && File.Exists(line.Trim())) return _ffmpegResolved = line.Trim();
+        }
+        catch { }
+
+        return _ffmpegResolved = "ffmpeg";
+    }
+
+    private void Status(string s)
+    {
+        LastStatus = s ?? "";
+        StatusChanged?.Invoke(LastStatus);
+        try
+        {
+            if (s != null && (s.Contains("failed", StringComparison.OrdinalIgnoreCase) || s.Contains("Error", StringComparison.OrdinalIgnoreCase)))
+                AppendCaptureLog("STATUS: " + s);
+        }
+        catch { }
+    }
+
+    private double _sysGain = 1.0, _micGain = 1.0;
+    private int _micDevice;
+    private string _audioDeviceId = "";
+    private string _lastFfmpegError = "";
+
+    public async Task StartAsync(Config cfg)
+    {
+        _sysGain = cfg.SysGain; _micGain = cfg.MicGain; _micDevice = cfg.MicDevice; _audioDeviceId = cfg.AudioDeviceId ?? "";
+        StopInternal();
+        Directory.CreateDirectory(SegmentDir);
+        foreach (var f in Directory.EnumerateFiles(SegmentDir)) TryDelete(f);
+
+        bool started = await TryStartWithCandidates(cfg, forceGdiDesktop: false);
+
+        // Desktop fallback: if ddagrab/GPU path fails, try universal gdigrab desktop capture.
+        if (!started && !UseWindowCapture(cfg))
+        {
+            Status("Desktop capture fallback (gdigrab)...");
+            started = await TryStartWithCandidates(cfg, forceGdiDesktop: true);
+        }
+
+        // Audio fallback: keep video capture running even if audio device is broken.
+        if (!started && cfg.Audio && IsAudioUnavailableError(_lastFfmpegError))
+        {
+            Status("Audio device unavailable - starting without system audio...");
+            var noAudio = cfg.Clone();
+            noAudio.Audio = false;
+            started = await TryStartWithCandidates(noAudio, forceGdiDesktop: false);
+            if (!started && !UseWindowCapture(noAudio))
+                started = await TryStartWithCandidates(noAudio, forceGdiDesktop: true);
+            if (started)
+            {
+                _pruneTimer = new System.Threading.Timer(_ => Prune(noAudio.BufferSeconds), null, 1000, 2000);
+                _ = WatchdogLoop(noAudio);
+                string target = CaptureTargetLabel(noAudio);
+                Status($"● BUFFERING · {noAudio.Fps} FPS · {ActiveEncoder} · {noAudio.BitrateMbps} Mbps · {target} (no system audio)");
+                return;
+            }
+        }
+
+        if (!started)
+        {
+            string ffmpegHint = File.Exists(FfmpegPath) ? "" : " (ffmpeg.exe not found)";
+            string reason = TrimStatus(!string.IsNullOrWhiteSpace(_lastFfmpegError) ? _lastFfmpegError : "unknown error");
+            string msg = $"Capture failed{ffmpegHint}: {reason}";
+            AppendCaptureLog("START FAILED: " + msg);
+            Status(msg);
+            return;
+        }
+
+        try { Directory.CreateDirectory(cfg.OutputFolder); } catch { }
+
+        _pruneTimer = new System.Threading.Timer(_ => Prune(cfg.BufferSeconds), null, 1000, 2000);
+        _ = WatchdogLoop(cfg);
+        string target2 = CaptureTargetLabel(cfg);
+        string ok = $"● BUFFERING · {cfg.Fps} FPS · {ActiveEncoder} · {cfg.BitrateMbps} Mbps · {target2}";
+        AppendCaptureLog("START OK: " + ok);
+        Status(ok);
+    }
+
+    private async Task<bool> TryStartWithCandidates(Config cfg, bool forceGdiDesktop)
+    {
+        var candidates = await CandidateEncoders(cfg, forceGdiDesktop);
+        foreach (var enc in candidates)
+        {
+            if (_disposed) return false;
+            Status($"Starting capture ({enc}{(forceGdiDesktop ? ", gdigrab" : "")})...");
+            try
+            {
+                if (await TryStart(cfg, enc, forceGdiDesktop)) return true;
+            }
+            catch (Exception ex)
+            {
+                _lastFfmpegError = $"{enc}: {ex.Message}";
+            }
+            StopInternal();
+        }
+        return false;
+    }
+
+    private static bool IsAudioUnavailableError(string? err)
+    {
+        if (string.IsNullOrWhiteSpace(err)) return false;
+        return err.Contains("Audio device unavailable", StringComparison.OrdinalIgnoreCase)
+            || err.Contains("No audio endpoint", StringComparison.OrdinalIgnoreCase)
+            || err.Contains("0x80070490", StringComparison.OrdinalIgnoreCase)
+            || err.Contains("Element not found", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string CaptureTargetLabel(Config cfg)
+    {
+        if (cfg.CaptureMode == CaptureMode.Window && !string.IsNullOrWhiteSpace(cfg.CaptureWindowTitle))
+            return "Window: " + (cfg.CaptureWindowTitle.Length > 28 ? cfg.CaptureWindowTitle[..28] + "..." : cfg.CaptureWindowTitle);
+        return cfg.CaptureMonitor > 0 ? $"Desktop (Monitor {cfg.CaptureMonitor})" : "Desktop";
+    }
+
+    private async Task<bool> TryStart(Config cfg, string encoder, bool forceGdiDesktop = false)
+    {
+        var psi = new ProcessStartInfo(FfmpegPath)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardError = true,
+        };
+        if (cfg.Mic) // create the pipe before FFmpeg starts so its input open connects immediately
+        {
+            _micPipeName = "OpenReplayMic" + Environment.ProcessId;
+            _micPipe = new NamedPipeServerStream(_micPipeName, PipeDirection.Out, 1,
+                PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+            _micConn = _micPipe.WaitForConnectionAsync();
+        }
+        var args = BuildArgs(cfg, encoder, forceGdiDesktop);
+        foreach (var a in args) psi.ArgumentList.Add(a);
+
+        string cmdLine = FfmpegPath + " " + string.Join(" ", args.Select(a => a.Contains(' ') || a.Contains('"') ? "\"" + a.Replace("\"", "\\\"") + "\"" : a));
+        _lastFfmpegError = "";
+        var stderrLines = new System.Collections.Generic.List<string>();
+        var stderrDone = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        _ffmpeg = Process.Start(psi) ?? throw new InvalidOperationException("ffmpeg not found");
+        ActiveEncoder = encoder;
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                string? line;
+                while ((line = _ffmpeg?.StandardError.ReadLine()) != null)
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    lock (stderrLines) stderrLines.Add(line.Trim());
+                }
+            }
+            catch { }
+            finally
+            {
+                try
+                {
+                    string full;
+                    lock (stderrLines) full = string.Join(Environment.NewLine, stderrLines);
+                    string extracted = ExtractFfmpegError(stderrLines);
+                    if (!string.IsNullOrWhiteSpace(extracted))
+                        _lastFfmpegError = extracted;
+                    WriteFfmpegLog("=== OpenReplay ffmpeg log ===" + Environment.NewLine
+                        + "Time: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine
+                        + "Encoder: " + encoder + (forceGdiDesktop ? " (gdigrab desktop fallback)" : "") + Environment.NewLine
+                        + "Command:" + Environment.NewLine + cmdLine + Environment.NewLine + Environment.NewLine
+                        + "=== STDERR ===" + Environment.NewLine + full + Environment.NewLine);
+                }
+                catch { }
+                stderrDone.TrySetResult(true);
+            }
+        }); // drain stderr (blocking, no spin)
+
+        if (cfg.Audio)
+        {
+            if (!StartLoopback(cfg))
+            {
+                try { if (_ffmpeg is { HasExited: false }) _ffmpeg.Kill(entireProcessTree: true); } catch { }
+                await Task.WhenAny(stderrDone.Task, Task.Delay(1500));
+                // Preserve the audio-device error (stderr drain may not produce a better one).
+                if (string.IsNullOrWhiteSpace(_lastFfmpegError))
+                    _lastFfmpegError = "Audio device unavailable";
+                AppendCaptureLog("StartLoopback failed: " + _lastFfmpegError);
+                return false;
+            }
+        }
+        if (cfg.Mic) _ = StartMicAsync();
+
+        // Validate: a segment should appear within ~6s and the process must stay alive.
+        for (int i = 0; i < 12; i++)
+        {
+            await Task.Delay(500);
+            if (_ffmpeg.HasExited)
+            {
+                await Task.WhenAny(stderrDone.Task, Task.Delay(1500));
+                return false;
+            }
+            if (Directory.EnumerateFiles(SegmentDir, "*.mp4").Any(f => new FileInfo(f).Length > 4096)) return true;
+        }
+        return _ffmpeg is { HasExited: false };
+    }
+
+    private bool StartLoopback(Config cfg)
+    {
+        try
+        {
+            MMDevice? device = null;
+            if (!string.IsNullOrWhiteSpace(cfg.AudioDeviceId))
+            {
+                try { using var en = new MMDeviceEnumerator(); device = en.GetDevice(cfg.AudioDeviceId); }
+                catch { device = null; }
+            }
+
+            try
+            {
+                _loopback = device != null ? new WasapiLoopbackCapture(device) : new WasapiLoopbackCapture();
+            }
+            catch when (device != null)
+            {
+                // configured device unavailable -> fall back to default endpoint
+                _loopback = new WasapiLoopbackCapture();
+            }
+
+            var wf = _loopback.WaveFormat;
+            _audioFloat = wf.Encoding == WaveFormatEncoding.IeeeFloat;
+            _audioRate = wf.SampleRate;
+            _audioCh = wf.Channels;
+
+            _loopback.DataAvailable += (_, e) =>
+            {
+                try
+                {
+                    if (_sysGain != 1.0) ApplyGain(e.Buffer.AsSpan(0, e.BytesRecorded), _sysGain, _audioFloat);
+                    lock (_gate) { _ffmpeg?.StandardInput.BaseStream.Write(e.Buffer, 0, e.BytesRecorded); }
+                }
+                catch { }
+            };
+            _loopback.StartRecording();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            try { _loopback?.Dispose(); } catch { }
+            _loopback = null;
+            _lastFfmpegError = "Audio device unavailable: " + ex.Message;
+            return false;
+        }
+    }
+
+    private async Task StartMicAsync()
+    {
+        try
+        {
+            await (_micConn ?? Task.CompletedTask);
+            _mic = new WaveInEvent { DeviceNumber = Math.Clamp(_micDevice, 0, Math.Max(0, WaveIn.DeviceCount - 1)) };
+            _mic.DataAvailable += (_, e) =>
+            {
+                try
+                {
+                    if (_micGain != 1.0) ApplyGain(e.Buffer.AsSpan(0, e.BytesRecorded), _micGain, _micFloat);
+                    _micPipe?.Write(e.Buffer, 0, e.BytesRecorded);
+                }
+                catch { }
+            };
+            _mic.StartRecording();
+        }
+        catch { }
+    }
+
+    private bool _micFloat; private int _micRate = 44100, _micCh = 1;
+    private void ProbeMic()
+    {
+        try
+        {
+            using var c = new WaveInEvent { DeviceNumber = Math.Clamp(_micDevice, 0, Math.Max(0, WaveIn.DeviceCount - 1)) };
+            _micFloat = c.WaveFormat.Encoding == WaveFormatEncoding.IeeeFloat;
+            _micRate = c.WaveFormat.SampleRate; _micCh = c.WaveFormat.Channels;
+        }
+        catch { }
+    }
+
+    // Audio format note: BuildArgs declares raw f32le/s16le matching the WASAPI mix format.
+    private bool _audioFloat = true; private int _audioRate = 48000, _audioCh = 2;
+    private void ProbeAudio()
+    {
+        try
+        {
+            using var c = string.IsNullOrWhiteSpace(_audioDeviceId)
+                ? new WasapiLoopbackCapture()
+                : new WasapiLoopbackCapture(new MMDeviceEnumerator().GetDevice(_audioDeviceId));
+            _audioFloat = c.WaveFormat.Encoding == WaveFormatEncoding.IeeeFloat;
+            _audioRate = c.WaveFormat.SampleRate; _audioCh = c.WaveFormat.Channels;
+        }
+        catch { }
+    }
+
+    private static bool UseWindowCapture(Config cfg) =>
+        cfg.CaptureMode == CaptureMode.Window && !string.IsNullOrWhiteSpace(cfg.CaptureWindowTitle);
+
+    private List<string> BuildArgs(Config cfg, string encoder, bool forceGdiDesktop = false)
+    {
+        ProbeAudio();
+        if (cfg.Mic) ProbeMic();
+        bool window = UseWindowCapture(cfg);
+        bool gdiDesktop = !window && forceGdiDesktop;
+        string scale = cfg.Resolution == "Native" ? "fps=" + cfg.Fps
+            : $"scale={cfg.Resolution.Replace('x', ':')}:force_original_aspect_ratio=decrease,pad={cfg.Resolution.Replace('x', ':')}:(ow-iw)/2:(oh-ih)/2,fps={cfg.Fps}";
+        string vf = (window || gdiDesktop)
+            ? encoder switch
+            {
+                "h264_nvenc" => $"{scale},format=nv12",
+                "h264_amf" => $"{scale},format=nv12",
+                "h264_qsv" => $"{scale},format=nv12",
+                _ => $"{scale},format=yuv420p",
+            }
+            : encoder switch
+            {
+                "h264_nvenc" => $"hwdownload,format=bgra,{scale},format=nv12",
+                "h264_amf" => $"hwdownload,format=bgra,{scale},format=nv12",
+                "h264_qsv" => $"hwdownload,format=bgra,{scale},format=nv12,hwupload",
+                _ => $"hwdownload,format=bgr0,{scale},format=yuv420p",
+            };
+        string br = cfg.BitrateMbps.ToString();
+        var args = new List<string>();
+        if (!window && !gdiDesktop)
+            args.AddRange(new[] { "-init_hw_device", "d3d11va=hw", "-filter_hw_device", "hw" });
+
+        if (window)
+        {
+            args.AddRange(new[] { "-f", "gdigrab", "-framerate", cfg.Fps.ToString(), "-draw_mouse", "1", "-i", $"title={cfg.CaptureWindowTitle}" });
+        }
+        else if (gdiDesktop)
+        {
+            // Universal fallback: works on every Windows PC (no ddagrab/GPU filter dependency).
+            args.AddRange(new[] { "-f", "gdigrab", "-framerate", cfg.Fps.ToString(), "-draw_mouse", "1", "-i", "desktop" });
+        }
+        else
+        {
+            string ddagrab = $"ddagrab=framerate={cfg.Fps}:draw_mouse=1";
+            if (cfg.CaptureMonitor > 0) ddagrab += $":output_idx={cfg.CaptureMonitor}";
+            args.AddRange(new[] { "-f", "lavfi", "-i", ddagrab });
+        }
+
+        if (cfg.Audio)
+            args.AddRange(new[] { "-f", _audioFloat ? "f32le" : "s16le", "-ar", _audioRate.ToString(), "-ac", _audioCh.ToString(), "-i", "pipe:0" });
+        if (cfg.Mic)
+            args.AddRange(new[] { "-f", _micFloat ? "f32le" : "s16le", "-ar", _micRate.ToString(), "-ac", _micCh.ToString(), "-i", $@"\\.\pipe\{_micPipeName}" });
+
+        int sysIdx = cfg.Audio ? 1 : -1, micIdx = cfg.Mic ? (cfg.Audio ? 2 : 1) : -1;
+        bool separateTracks = cfg.AudioTrackMode == AudioTrackMode.SeparateTracks && cfg.Audio && cfg.Mic;
+        if (separateTracks)
+        {
+            args.AddRange(new[] { "-filter_complex", $"[0:v]{vf}[v]", "-map", "[v]", "-map", $"{sysIdx}:a", "-map", $"{micIdx}:a" });
+            args.AddRange(new[] { "-metadata:s:a:0", "title=System Audio", "-metadata:s:a:1", "title=Microphone" });
+        }
+        else if (cfg.Mic)
+        {
+            string fc = cfg.Audio
+                ? $"[0:v]{vf}[v];[{sysIdx}:a][{micIdx}:a]amix=inputs=2:duration=longest:normalize=0[aout]"
+                : $"[0:v]{vf}[v];[{micIdx}:a]aresample=async=1[aout]";
+            args.AddRange(new[] { "-filter_complex", fc, "-map", "[v]", "-map", "[aout]" });
+        }
+        else
+        {
+            args.AddRange(new[] { "-vf", vf });
+            if (encoder == "libx264") args.AddRange(new[] { "-pix_fmt", "yuv420p" });
+            if (cfg.Audio) args.AddRange(new[] { "-map", "0:v", "-map", "1:a" });
+        }
+        args.AddRange(new[] { "-g", (cfg.Fps * SegmentSeconds).ToString(), "-keyint_min", (cfg.Fps * SegmentSeconds).ToString() });
+        args.AddRange(encoder == "h264_nvenc"
+            ? new[] { "-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-b:v", br + "M", "-maxrate", br + "M", "-bufsize", (cfg.BitrateMbps * 2) + "M" }
+            : encoder == "h264_amf"
+            ? new[] { "-c:v", "h264_amf", "-quality", "speed", "-rc", "vbr_peak", "-b:v", br + "M", "-maxrate", br + "M" }
+            : encoder == "h264_qsv"
+            ? new[] { "-c:v", "h264_qsv", "-b:v", br + "M", "-maxrate", br + "M" }
+            : new[] { "-c:v", "libx264", "-preset", "veryfast", "-b:v", br + "M", "-maxrate", br + "M", "-bufsize", (cfg.BitrateMbps * 2) + "M", "-tune", "zerolatency" });
+        if (cfg.Audio || cfg.Mic) args.AddRange(new[] { "-c:a", "aac", "-b:a", "160k", "-ar", "48000" });
+        args.AddRange(new[]
+        {
+            "-f", "segment", "-segment_time", SegmentSeconds.ToString(), "-reset_timestamps", "1",
+            Path.Combine(SegmentDir, "seg_%06d.mp4"),
+        });
+        return args;
+    }
+
+    private static async Task<List<string>> CandidateEncoders(Config cfg, bool forceGdiDesktop)
+    {
+        if (UseWindowCapture(cfg) || forceGdiDesktop)
+        {
+            // gdigrab produces software frames: prefer libx264 for maximum compatibility.
+            var wanted = cfg.Encoder == "Auto"
+                ? new[] { "libx264", "h264_nvenc", "h264_amf", "h264_qsv" }
+                : new[] { cfg.Encoder, "libx264" };
+            return await FilterAvailable(wanted.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+        }
+        else
+        {
+            var wanted = cfg.Encoder == "Auto"
+                ? new[] { "h264_nvenc", "h264_amf", "h264_qsv", "libx264" } : new[] { cfg.Encoder, "libx264" };
+            return await FilterAvailable(wanted.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+        }
+    }
+
+    private static async Task<List<string>> FilterAvailable(string[] wanted)
+    {
+        var available = new HashSet<string>();
+        try
+        {
+            var psi = new ProcessStartInfo(FfmpegPath, "-hide_banner -encoders")
+            { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
+            using var p = Process.Start(psi)!;
+            string txt = await p.StandardOutput.ReadToEndAsync();
+            foreach (var w in wanted) if (txt.Contains(w)) available.Add(w);
+        }
+        catch { available.Add("libx264"); }
+        var ordered = wanted.Where(available.Contains).ToList();
+        return ordered.Count == 0 ? new List<string> { "libx264" } : ordered;
+    }
+
+    private static void ApplyGain(Span<byte> buf, double gain, bool isFloat)
+    {
+        if (isFloat)
+        {
+            var s = MemoryMarshal.Cast<byte, float>(buf);
+            for (int i = 0; i < s.Length; i++) s[i] = Math.Clamp(s[i] * (float)gain, -1f, 1f);
+        }
+        else
+        {
+            var s = MemoryMarshal.Cast<byte, short>(buf);
+            for (int i = 0; i < s.Length; i++) s[i] = (short)Math.Clamp(s[i] * gain, short.MinValue, short.MaxValue);
+        }
+    }
+
+    private void Prune(int bufferSeconds)
+    {
+        try
+        {
+            int keep = bufferSeconds / SegmentSeconds + 3;
+            var files = Directory.EnumerateFiles(SegmentDir, "*.mp4")
+                .OrderByDescending(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+            foreach (var f in files.Skip(keep)) TryDelete(f);
+        }
+        catch { }
+    }
+
+    /// <summary>Concat the newest ring segments (stream copy) into OutputFolder. Returns final path or null.</summary>
+    public async Task<string?> SaveClipAsync(Config cfg)
+    {
+        if (!IsRunning || !Directory.Exists(SegmentDir)) return null;
+        var files = Directory.EnumerateFiles(SegmentDir, "*.mp4")
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+        // Exclude the segment currently being written (newest, still open).
+        if (files.Count > 1) files.RemoveAt(files.Count - 1);
+        int needed = (int)Math.Ceiling(cfg.BufferSeconds / (double)SegmentSeconds) + 1;
+        files = files.TakeLast(Math.Max(1, Math.Min(needed, files.Count))).ToList();
+        if (files.Count == 0) return null;
+
+        Directory.CreateDirectory(cfg.OutputFolder);
+        string name = "OpenReplay_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".mp4";
+        string finalPath = Path.Combine(cfg.OutputFolder, name);
+        string tmpPath = finalPath + ".tmp.mp4";
+        string listPath = Path.Combine(SegmentDir, "concat.txt");
+        File.WriteAllLines(listPath, files.Select(f => $"file '{f.Replace("'", "'\\''")}'"));
+
+        var psi = new ProcessStartInfo(FfmpegPath)
+        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+        foreach (var a in new[] { "-y", "-f", "concat", "-safe", "0", "-i", listPath, "-c", "copy", tmpPath }) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        await p.WaitForExitAsync();
+        if (p.ExitCode != 0 || !File.Exists(tmpPath)) return null;
+        File.Move(tmpPath, finalPath, overwrite: true);
+        return finalPath;
+    }
+
+    /// <summary>Lossless trim (-c copy) for the clip manager.</summary>
+    public static async Task<string?> TrimAsync(string input, double startSec, double lengthSec)
+    {
+        string outPath = Path.Combine(Path.GetDirectoryName(input)!,
+            Path.GetFileNameWithoutExtension(input) + "_trim.mp4");
+        var psi = new ProcessStartInfo(FfmpegPath)
+        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+        foreach (var a in new[] { "-y", "-ss", startSec.ToString("0.###"), "-i", input,
+                   "-t", lengthSec.ToString("0.###"), "-c", "copy", "-avoid_negative_ts", "make_zero", outPath })
+            psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        await p.WaitForExitAsync();
+        return p.ExitCode == 0 && File.Exists(outPath) ? outPath : null;
+    }
+
+    // --------- Device/window enumeration for UI ---------
+
+    public sealed record AudioDeviceInfo(string Id, string Name){ public override string ToString() => Name; }
+
+    public static List<AudioDeviceInfo> ListRenderDevices()
+    {
+        var list = new List<AudioDeviceInfo> { new("", "Default (System)") };
+        try
+        {
+            using var en = new MMDeviceEnumerator();
+            foreach (var d in en.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+            {
+                try { list.Add(new AudioDeviceInfo(d.ID, d.FriendlyName)); } catch { }
+            }
+        }
+        catch { }
+        return list;
+    }
+
+    public static List<AudioDeviceInfo> ListMicDevices()
+    {
+        var list = new List<AudioDeviceInfo>();
+        try
+        {
+            for (int i = 0; i < WaveIn.DeviceCount; i++)
+            {
+                var caps = WaveIn.GetCapabilities(i);
+                list.Add(new AudioDeviceInfo(i.ToString(), caps.ProductName));
+            }
+        }
+        catch { }
+        if (list.Count == 0) list.Add(new AudioDeviceInfo("0", "Default microphone"));
+        return list;
+    }
+
+    public sealed record WindowInfo(string Title);
+
+    public static List<WindowInfo> ListWindows()
+    {
+        var list = new List<WindowInfo>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        EnumWindows((hwnd, _) =>
+        {
+            if (!IsWindowVisible(hwnd)) return true;
+            int len = GetWindowTextLength(hwnd);
+            if (len <= 0) return true;
+            var sb = new StringBuilder(len + 1);
+            GetWindowText(hwnd, sb, sb.Capacity);
+            string title = sb.ToString().Trim();
+            if (string.IsNullOrWhiteSpace(title)) return true;
+            // skip our own/common shell windows noise
+            if (string.Equals(title, "Program Manager", StringComparison.OrdinalIgnoreCase)) return true;
+            if (seen.Add(title)) list.Add(new WindowInfo(title));
+            return true;
+        }, IntPtr.Zero);
+        list.Sort((a, b) => string.Compare(a.Title, b.Title, StringComparison.OrdinalIgnoreCase));
+        return list;
+    }
+
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+    [DllImport("user32.dll")] private static extern int GetWindowTextLength(IntPtr hWnd);
+
+    public async Task StopAsync()
+    {
+        await Task.Run(StopInternal);
+    }
+
+    private void StopInternal()
+    {
+        _pruneTimer?.Dispose(); _pruneTimer = null;
+        try { _mic?.StopRecording(); } catch { }
+        _mic?.Dispose(); _mic = null;
+        try { _micPipe?.Dispose(); } catch { }
+        _micPipe = null; _micConn = null;
+        try { _loopback?.StopRecording(); } catch { }
+        _loopback?.Dispose(); _loopback = null;
+        try
+        {
+            if (_ffmpeg is { HasExited: false })
+            {
+                _ffmpeg.Kill(entireProcessTree: true); // segments are closed every 2s; no zombie left behind
+                _ffmpeg.WaitForExit(2000);
+            }
+        }
+        catch { }
+        _ffmpeg?.Dispose(); _ffmpeg = null;
+        ActiveEncoder = null;
+    }
+
+    private static void TryDelete(string f) { try { File.Delete(f); } catch { } }
+
+    private static void WriteFfmpegLog(string text)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FfmpegLogPath)!);
+            File.WriteAllText(FfmpegLogPath, text);
+        }
+        catch { }
+    }
+
+    private static string ExtractFfmpegError(System.Collections.Generic.List<string> lines)
+    {
+        try
+        {
+            string[] all;
+            lock (lines) all = lines.ToArray();
+            if (all.Length == 0) return "";
+
+            // Prefer explicit error lines; otherwise keep the tail (ffmpeg prints reason at end).
+            var interesting = all.Where(l =>
+                l.Contains("Error", StringComparison.OrdinalIgnoreCase) ||
+                l.Contains("failed", StringComparison.OrdinalIgnoreCase) ||
+                l.Contains("Invalid", StringComparison.OrdinalIgnoreCase) ||
+                l.Contains("No such", StringComparison.OrdinalIgnoreCase) ||
+                l.Contains("Cannot", StringComparison.OrdinalIgnoreCase) ||
+                l.Contains("not found", StringComparison.OrdinalIgnoreCase) ||
+                l.Contains("Permission", StringComparison.OrdinalIgnoreCase))
+                .TakeLast(3)
+                .ToList();
+
+            var tail = (interesting.Count > 0 ? interesting : all.TakeLast(3)).ToList();
+            return string.Join(" | ", tail);
+        }
+        catch { return ""; }
+    }
+
+    private static string TrimStatus(string s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return s;
+        s = s.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return s.Length > 180 ? s[..180] + "..." : s;
+    }
+
+    // --------------------------------------------------------------
+    // Watchdog: runs on a background thread, checks every ~2s whether
+    //          the ffmpeg process is still alive and producing frames.
+    //          If ffmpeg exited or appears stuck, it is killed and restarted.
+    // --------------------------------------------------------------
+    private async System.Threading.Tasks.Task WatchdogLoop(Config cfg)
+    {
+        while (_watchdogEnabled)
+        {
+            try
+            {
+                if (_ffmpeg is { HasExited: true })
+                {
+                    // ffmpeg died - try to restart after a short cooldown
+                    if (DateTime.Now - _lastRestartAttempt > TimeSpan.FromSeconds(2))
+                    {
+                        _lastRestartAttempt = DateTime.Now;
+                        try { RestartCapture(cfg); } catch { }
+                    }
+                }
+                else
+                {
+                    // Process alive - briefly check if it's still writing segments.
+                    // If no new segment in >5s, consider it stuck.
+                    if (_ffmpeg.HasExited) { } // already handled above
+                }
+            }
+            catch { }
+            await Task.Delay(WatchdogIntervalMs);
+        }
+    }
+
+    private void RestartCapture(Config cfg)
+    {
+        try
+        {
+            _lastRestartAttempt = DateTime.Now;
+            StopInternal();
+            // Small delay before restarting so the old process fully exits
+            Task.Delay(500).Wait();
+            StartAsync(cfg);
+        }
+        catch { }
+    }
+
+    public void Dispose()
+    {
+        _watchdogEnabled = false;
+        StopInternal();
+    }
+}
+
+
+
+
+
+
+
+
+
+

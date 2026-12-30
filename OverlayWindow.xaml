@@ -1,0 +1,178 @@
+<Window x:Class="OpenReplay.OverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="560" MinWidth="160" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent" Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
+        ShowActivated="False" Focusable="False" Title="OpenReplay HUD">
+    <Grid x:Name="RootGrid" Margin="18">
+        <Border x:Name="CardBorderEl" CornerRadius="16" Background="#F2141418" BorderBrush="#33FFFFFF" BorderThickness="1" Padding="16,14">
+            <Border.Effect>
+                <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="6" Opacity="0.6"/>
+            </Border.Effect>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Row 1: status | toggles | window actions -->
+                <Grid x:Name="HeaderGrid" Grid.Row="0" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Col 0: status/title -->
+                    <StackPanel x:Name="StatusPanel" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="StatusDot" Width="8" Height="8" CornerRadius="4" Margin="0,0,8,0" VerticalAlignment="Center" Background="#10B981"/>
+                            <TextBlock Text="OpenReplay HUD" FontSize="13" FontWeight="SemiBold" Foreground="White"
+                                       FontFamily="Segoe UI Variable Display, Segoe UI" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="16,4,0,0">
+                            <TextBlock x:Name="HudStatus" Text="Buffer aktiv"
+                                       FontSize="11" Foreground="#9CA3AF" TextTrimming="CharacterEllipsis"
+                                       MaxWidth="240" FontFamily="Segoe UI Variable Text, Segoe UI" VerticalAlignment="Center"/>
+                            <Button x:Name="RetryBtn" Visibility="Collapsed" Margin="8,0,0,0" Padding="0"
+                                    Width="20" Height="20" Background="Transparent" BorderThickness="0"
+                                    Cursor="Hand" ToolTip="Aufnahme neu starten" VerticalAlignment="Center">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#1FFFFFFF"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                                <TextBlock Text="↻" FontSize="12" Foreground="#FCA5A5"/>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Col 1: audio/mic toggles -->
+                    <StackPanel x:Name="TogglesPanel" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <Button x:Name="AudioToggleBtn" Width="34" Height="34" Margin="0,0,6,0" ToolTip="System-Audio an/aus"
+                                Background="#1FFFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Cursor="Hand">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Opacity" Value="0.9"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <Path x:Name="AudioIconPath" Data="{StaticResource IcoVolume}" Stroke="#E5E7EB" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="16" Height="16" Stretch="Uniform"/>
+                        </Button>
+
+                        <Button x:Name="MicToggleBtn" Width="34" Height="34" ToolTip="Mikrofon an/aus"
+                                Background="#1FFFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Cursor="Hand">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Opacity" Value="0.9"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <Path x:Name="MicIconPath" Data="{StaticResource IcoMic}" Fill="#E5E7EB" Width="15" Height="15" Stretch="Uniform"/>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Col 2: settings / close -->
+                    <StackPanel x:Name="WindowBtnsPanel" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button x:Name="SettingsBtn" Width="32" Height="32" Margin="0,0,6,0" ToolTip="Einstellungen öffnen"
+                                Background="Transparent" BorderThickness="0" Cursor="Hand">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#1FFFFFFF"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <Path Data="{StaticResource IcoSettings}" Stroke="#9CA3AF" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="14" Height="14" Stretch="Uniform"/>
+                        </Button>
+                        <Button x:Name="CloseBtn" Width="32" Height="32" ToolTip="Ausblenden"
+                                Background="Transparent" BorderThickness="0" Cursor="Hand">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#26FFFFFF"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <Path Data="{StaticResource IcoClose}" Stroke="#9CA3AF" StrokeThickness="1.8" StrokeStartLineCap="Round" Width="10" Height="10" Stretch="Uniform"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Row 2: buffer pills + save button -->
+                <Grid x:Name="BottomGrid" Grid.Row="1" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel x:Name="BufferPanel" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Buffer" FontSize="12" Foreground="#9CA3AF" VerticalAlignment="Center" Margin="0,0,10,0"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI"/>
+                        <Border Background="#14FFFFFF" CornerRadius="8" Padding="3" VerticalAlignment="Center">
+                            <WrapPanel x:Name="BufferPills" Orientation="Horizontal"/>
+                        </Border>
+                    </StackPanel>
+
+                    <Button x:Name="HudSaveBtn" Grid.Column="1" Height="36" Padding="14,0" Cursor="Hand"
+                            Background="#10B981" BorderThickness="0" Foreground="White" FontFamily="Segoe UI Variable Text, Segoe UI">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#059669"/>
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#047857"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Clip speichern" FontSize="13" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center"/>
+                            <Border Margin="8,0,0,0" Padding="6,2" CornerRadius="5" Background="#33000000" VerticalAlignment="Center">
+                                <TextBlock x:Name="SaveHotkeyText" Text="Alt+0" FontSize="11" FontWeight="SemiBold" Foreground="White"/>
+                            </Border>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
+
+
+

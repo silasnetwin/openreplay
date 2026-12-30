@@ -1,0 +1,379 @@
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Media;
+using System.Windows;
+using Forms = System.Windows.Forms;
+
+namespace OpenReplay;
+
+public partial class App : System.Windows.Application
+{
+    private Config _cfg = new();
+    private Recorder? _recorder;
+    private HotkeyService? _hotkeys;
+    private MainWindow? _main;
+    private OverlayWindow? _overlay;
+    private ToastWindow? _toast;
+    private Forms.NotifyIcon? _tray;
+    private Forms.ToolStripMenuItem? _pauseItem;
+    private bool _paused, _saving, _exiting;
+    private readonly SemaphoreSlim _restartGate = new(1, 1);
+    private bool _startupToastShown;
+    private string _lastStatus = "";
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        DispatcherUnhandledException += (_, ex) => { Log(ex.Exception); ex.Handled = true; };
+
+        if (!Mutex.TryOpenExisting("OpenReplaySingleInstance", out var m))
+            m = new Mutex(true, "OpenReplaySingleInstance");
+        else { Shutdown(); return; }
+        GC.KeepAlive(m);
+
+        _cfg = Config.Load();
+        _main = new MainWindow(_cfg);
+        _overlay = new OverlayWindow();
+        _overlay.Init(_cfg);
+        _toast = new ToastWindow();
+        _main.SetToast(_toast);
+
+        _main.SettingsChanged += () => _ = ApplySettings(restart: true);
+        _main.HotkeyChanged += () => _ = ApplySettings(restart: false);
+        _main.GlassChanged += () =>
+        {
+            _overlay?.ApplyGlassFromConfig();
+            _toast?.ApplyGlassIntensity(_cfg);
+        };
+        _main.SaveRequested += () => _ = SaveClipFlow();
+        _main.OverlayRequested += () => Dispatcher.Invoke(() =>
+        {
+            _overlay?.ShowOverlay();
+            if (!string.IsNullOrWhiteSpace(_lastStatus)) _overlay?.SetStatus(_lastStatus);
+            _overlay?.Activate();
+        });
+        _main.RetryCaptureRequested += () => _ = StartBufferFromToastAsync();
+        _overlay.SettingsChanged += () => _ = ApplySettings(restart: true);
+        _overlay.HotkeyChanged += () => _ = ApplySettings(restart: false);
+        _overlay.PersistOnly += () => _ = ApplySettings(restart: false);
+        _overlay.SaveRequested += () => _ = SaveClipFlow();
+        _overlay.RetryRequested += () => _ = StartBufferFromToastAsync();
+        _overlay.OpenSettingsRequested += () => Dispatcher.Invoke(() => _main?.ShowSettingsTab());
+        _main.CenterHudRequested += () => Dispatcher.Invoke(() => _overlay?.CenterHud());
+
+        _hotkeys = new HotkeyService();
+        _hotkeys.Pressed += id =>
+        {
+            if (id == HotkeyService.IdSave) _ = SaveClipFlow();
+            else if (id == HotkeyService.IdOverlay) Dispatcher.Invoke(ToggleOverlay);
+        };
+        _hotkeys.RegisterAll(_cfg);
+        _main.SetHotkeyStatus(_hotkeys.LastStatus);
+
+        SetupTray();
+        _recorder = new Recorder();
+        _recorder.StatusChanged += s =>
+        {
+            if (_exiting) return;
+            _lastStatus = s;
+            Dispatcher.Invoke(() => { _main.SetStatus(s); _overlay.SetStatus(s); if (_tray != null) _tray.Text = $"OpenReplay - {s}"; });
+        };
+        _ = RestartRecorder();
+        _main.Show(); // flagship window on launch; closing hides to tray
+        _overlay.FadeIn(); // show overlay so settings are immediately accessible
+    }
+
+    private async Task ApplySettings(bool restart)
+    {
+        _cfg.Save();
+        _main?.SyncFromConfig();
+        _overlay?.SyncFromConfig(_cfg);
+        _hotkeys?.RegisterAll(_cfg);
+        if (_hotkeys != null) _main?.SetHotkeyStatus(_hotkeys.LastStatus);
+        if (restart && !_paused) await RestartRecorder();
+    }
+
+    private async Task RestartRecorder()
+    {
+        if (!await _restartGate.WaitAsync(0)) return;
+        try
+        {
+            _recorder?.Dispose();
+            _recorder = new Recorder();
+            _recorder.StatusChanged += s =>
+            {
+                if (_exiting) return;
+                _lastStatus = s;
+                Dispatcher.Invoke(() => { _main?.SetStatus(s); _overlay?.SetStatus(s); });
+            };
+            await _recorder.StartAsync(_cfg);
+            _main?.RefreshClips();
+
+            // If first start failed (e.g. ffmpeg/device hiccup), retry once automatically.
+            if (_recorder?.IsRunning != true && !_exiting && !_paused)
+            {
+                await Task.Delay(800);
+                if (!_exiting && !_paused)
+                {
+                    try { _recorder?.Dispose(); } catch { }
+                    _recorder = new Recorder();
+                    _recorder.StatusChanged += s2 =>
+                    {
+                        if (_exiting) return;
+                        _lastStatus = s2;
+                        if (s2.Contains("failed", StringComparison.OrdinalIgnoreCase) || s2.Contains("Error", StringComparison.OrdinalIgnoreCase))
+                            Log(new InvalidOperationException(s2));
+                        Dispatcher.Invoke(() => { _main?.SetStatus(s2); _overlay?.SetStatus(s2); });
+                    };
+                    await _recorder.StartAsync(_cfg);
+                }
+            }
+
+            if (!_startupToastShown && _recorder?.IsRunning == true)
+            {
+                _startupToastShown = true;
+                Dispatcher.Invoke(() => _toast?.ShowToast("OpenReplay bereit", ToastWindow.BuildHotkeyHint(_cfg), _cfg, force: false));
+            }
+        }
+        catch (Exception ex) { Log(ex); _main?.SetStatus($"Error: {ex.Message}"); }
+        finally { _restartGate.Release(); }
+    }
+
+    private void ShowBufferNotActiveToast(bool force)
+    {
+        IReadOnlyList<ToastPart>? hint = null;
+        try
+        {
+            var parts = ToastWindow.HotkeyToParts(_cfg.OverlayHotkey);
+            if (parts.Count > 0) hint = parts;
+        }
+        catch { }
+
+        _toast?.ShowWarning(
+            "Buffer ist aus",
+            "Starte ihn, um Clips zu speichern.",
+            _cfg,
+            force: force,
+            action: new ToastAction("Buffer starten", StartBufferFromToastAsync, hint),
+            durationMs: 5000);
+    }
+
+        private async Task StartBufferFromToastAsync()
+    {
+        try
+        {
+            if (_paused)
+            {
+                _paused = false;
+                if (_pauseItem != null) _pauseItem.Text = "Pause Capture";
+            }
+
+            if (_recorder == null || !_recorder.IsRunning)
+            {
+                await RestartRecorder();
+            }
+
+            // give the recorder a moment to report status
+            await Task.Delay(350);
+
+            if (_recorder?.IsRunning == true && !_paused)
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    _toast?.ShowSuccess("Buffer läuft", "Clips können jetzt gespeichert werden.", _cfg, force: true, durationMs: 2200);
+                    if (_tray != null) _tray.Text = "OpenReplay";
+                });
+            }
+            else
+            {
+                string reason = _recorder?.LastError;
+                if (string.IsNullOrWhiteSpace(reason)) reason = _recorder?.LastStatus;
+                if (string.IsNullOrWhiteSpace(reason)) reason = "Unbekannter Fehler";
+                reason = TrimToastReason(reason);
+                Dispatcher.Invoke(() =>
+                    _toast?.ShowError("Start fehlgeschlagen", reason, _cfg, force: true, durationMs: 7000,
+                        action: new ToastAction("Logs öffnen", () => { OpenCaptureLog(); return Task.CompletedTask; })));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log(ex);
+            Recorder.AppendCaptureLog("StartBufferFromToastAsync exception: " + ex);
+            Dispatcher.Invoke(() =>
+                _toast?.ShowError("Start fehlgeschlagen", TrimToastReason(ex.Message), _cfg, force: true, durationMs: 7000,
+                    action: new ToastAction("Logs öffnen", () => { OpenCaptureLog(); return Task.CompletedTask; })));
+        }
+    }
+
+    private static string TrimToastReason(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return "Unbekannter Fehler";
+        s = s.Replace("Capture failed:", "", StringComparison.OrdinalIgnoreCase).Trim();
+        s = s.Replace("Error:", "", StringComparison.OrdinalIgnoreCase).Trim();
+        return s.Length > 140 ? s[..140] + "..." : s;
+    }
+
+    private static void OpenCaptureLog()
+    {
+        try
+        {
+            string log = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenReplay", "capture.log");
+            string dir = Path.GetDirectoryName(log)!;
+            Directory.CreateDirectory(dir);
+            if (!File.Exists(log)) File.WriteAllText(log, "");
+            Process.Start(new ProcessStartInfo("notepad.exe", log) { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    private async Task SaveClipFlow(bool forceToast = false)
+    {
+        if (_saving) return;
+        if (_recorder == null || _paused || !_recorder.IsRunning)
+        {
+            Dispatcher.Invoke(() => ShowBufferNotActiveToast(forceToast));
+            return;
+        }
+        _saving = true;
+        try
+        {
+            var meta = GameDetector.CreateMetadataForCurrentForeground();
+            var path = await _recorder.SaveClipAsync(_cfg);
+            if (path != null)
+            {
+                try { ClipMetadata.WriteForVideo(path, meta); } catch { }
+            }
+            Dispatcher.Invoke(() =>
+            {
+                if (path != null)
+                {
+                    string res = _cfg.Resolution == "Native" ? "Native" : _cfg.Resolution.Replace("x", "x");
+                    string gameLabel = string.IsNullOrWhiteSpace(meta.Game) ? "" : $" · {meta.Game}";
+                    _toast?.ShowToast("Clip gespeichert", $"{_cfg.BufferSeconds}s · {res} {_cfg.Fps} FPS{gameLabel}", _cfg, force: forceToast, success: true);
+                    if (_cfg.Sound) { try { SystemSounds.Asterisk.Play(); } catch { } }
+                    _ = Task.Run(async () =>
+                    {
+                        try { await ThumbnailService.EnsureThumbnailsAsync(path); } catch { }
+                        Dispatcher.Invoke(() => _main?.RefreshClips());
+                    });
+                    _main?.RefreshClips();
+                }
+                else _toast?.ShowToast("Aufnahme nicht bereit", "Buffer ist noch nicht bereit - warte ein paar Sekunden.", _cfg, force: forceToast, success: false);
+            });
+        }
+        catch (Exception ex) { Log(ex); }
+        finally { _saving = false; }
+    }
+
+    private void ToggleOverlay()
+    {
+        if (_overlay == null) return;
+        _overlay.ToggleFade();
+    }
+
+    private void SetupTray()
+    {
+        Icon icon;
+        try
+        {
+            var res = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/icon.ico"));
+            if (res?.Stream != null)
+                icon = new Icon(res.Stream);
+            else
+            {
+                var icoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "icon.ico");
+                if (!File.Exists(icoPath)) icoPath = Path.Combine(AppContext.BaseDirectory, "icon.ico");
+                icon = File.Exists(icoPath) ? new Icon(icoPath) : Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application;
+            }
+        }
+        catch { icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application; }
+
+        var menu = new Forms.ContextMenuStrip();
+        var open = new Forms.ToolStripMenuItem("Open Settings / Clips");
+        open.Click += (_, _) => Dispatcher.Invoke(() => { _main!.Show(); _main.Activate(); _main.RefreshClips(); });
+        var save = new Forms.ToolStripMenuItem("Save Clip Now");
+        save.Click += (_, _) => _ = SaveClipFlow();
+        _pauseItem = new Forms.ToolStripMenuItem("Pause Capture");
+        _pauseItem.Click += async (_, _) =>
+        {
+            _paused = !_paused;
+            _pauseItem!.Text = _paused ? "Resume Capture" : "Pause Capture";
+            if (_paused)
+            {
+                _recorder?.Dispose(); _recorder = null;
+                _lastStatus = "⏸ Paused";
+                _main?.SetStatus(_lastStatus);
+                _overlay?.SetStatus(_lastStatus);
+                if (_tray != null) _tray.Text = "OpenReplay - Paused";
+            }
+            else await RestartRecorder();
+        };
+        var overlayItem = new Forms.ToolStripMenuItem("Toggle Overlay");
+        overlayItem.Click += (_, _) => Dispatcher.Invoke(ToggleOverlay);
+        var folder = new Forms.ToolStripMenuItem("Open Clips Folder");
+        folder.Click += (_, _) => global::OpenReplay.MainWindow.OpenFolder(_cfg.OutputFolder);
+        var exit = new Forms.ToolStripMenuItem("Exit");
+        exit.Click += (_, _) => ExitApp();
+        menu.Items.AddRange(new Forms.ToolStripItem[] { open, save, _pauseItem, overlayItem, folder, exit });
+
+        _tray = new Forms.NotifyIcon
+        {
+            Icon = icon, Text = "OpenReplay", Visible = true, ContextMenuStrip = menu,
+        };
+        _tray.DoubleClick += (_, _) => Dispatcher.Invoke(() => { _main!.Show(); _main.Activate(); });
+        _tray.MouseClick += (_, me) =>
+        {
+            if (me.Button == Forms.MouseButtons.Left)
+                Dispatcher.Invoke(() => { _main!.Show(); _main.Activate(); _main.RefreshClips(); });
+        };
+    }
+
+    private void ExitApp()
+    {
+        if (_exiting) return;
+        _exiting = true;
+        try { _cfg.Save(); } catch { }
+        try { _recorder?.Dispose(); } catch { }   // kills FFmpeg process tree — no zombies
+        try { _hotkeys?.Dispose(); } catch { }
+        try { _tray!.Visible = false; _tray.Dispose(); } catch { }
+        if (_main != null) { _main.ForceClose = true; _main.Close(); }
+        Shutdown();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        try { _recorder?.Dispose(); } catch { }
+        try { _hotkeys?.Dispose(); } catch { }
+        try { _tray?.Dispose(); } catch { }
+        base.OnExit(e);
+    }
+
+    private static void Log(Exception ex)
+    {
+        try
+        {
+            Directory.CreateDirectory(Config.Dir);
+            File.AppendAllText(Path.Combine(Config.Dir, "error.log"), $"{DateTime.Now:O} {ex}\n");
+        }
+        catch { }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

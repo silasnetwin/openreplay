@@ -1,0 +1,201 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+
+namespace OpenReplay;
+
+// --- Overlay style modes (NVIDIA App style left-sidebar, floating card) ---
+public enum OverlayStyle { LeftSidebar, FloatingCard }
+
+// --- Smart auto-clip sensitivity levels ---
+public enum AutoClipSensitivity { Low = 1, Medium = 2, High = 3 }
+
+// --- Capture target mode ---
+public enum CaptureMode { Desktop, Window }
+
+// --- Audio track layout when both system and mic are enabled ---
+public enum AudioTrackMode { Mixed, SeparateTracks }
+
+// --- Win32 modifier flags: ALT=1, CONTROL=2, SHIFT=4, WIN=8 ---
+public sealed class Hotkey
+{
+    public uint Mods { get; set; }
+    public uint Vk { get; set; }
+    public string Display =>
+        $"{((Mods & 1) != 0 ? "Alt+" : "")}{((Mods & 2) != 0 ? "Ctrl+" : "")}{((Mods & 4) != 0 ? "Shift+" : "")}{((Mods & 8) != 0 ? "Win+" : "")}" +
+        Clean(KeyName(Vk));
+
+    public static Hotkey Parse(string? text)
+    {
+        var hk = new Hotkey { Mods = 0, Vk = 0 };
+        if (string.IsNullOrWhiteSpace(text)) return hk;
+        var parts = text.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        uint mods = 0; uint vk = 0;
+        foreach (var p in parts)
+        {
+            var up = p.Trim().ToUpperInvariant();
+            if (up is "CTRL" or "CONTROL") { mods |= 2; continue; }
+            if (up is "ALT") { mods |= 1; continue; }
+            if (up is "SHIFT") { mods |= 4; continue; }
+            if (up is "WIN" or "WINDOWS" or "META") { mods |= 8; continue; }
+
+            if (up.Length == 1 && up[0] >= 'A' && up[0] <= 'Z') { vk = (uint)up[0]; continue; }
+            if (up.Length == 1 && up[0] >= '0' && up[0] <= '9') { vk = (uint)up[0]; continue; }
+            if (up.StartsWith("F") && int.TryParse(up[1..], out int fn) && fn >= 1 && fn <= 24) { vk = (uint)(0x6F + fn); continue; }
+            // common names
+            vk = up switch
+            {
+                "SPACE" => 0x20,
+                "TAB" => 0x09,
+                "ENTER" or "RETURN" => 0x0D,
+                "ESC" or "ESCAPE" => 0x1B,
+                "BACKSPACE" => 0x08,
+                "DELETE" or "DEL" => 0x2E,
+                "INSERT" or "INS" => 0x2D,
+                "HOME" => 0x24,
+                "END" => 0x23,
+                "PAGEUP" or "PGUP" => 0x21,
+                "PAGEDOWN" or "PGDN" => 0x22,
+                "LEFT" => 0x25,
+                "UP" => 0x26,
+                "RIGHT" => 0x27,
+                "DOWN" => 0x28,
+                "PRINTSCREEN" or "PRTSC" => 0x2C,
+                "OEM3" or "`" or "~" => 0xC0,
+                _ => 0
+            };
+        }
+        hk.Mods = mods;
+        hk.Vk = vk;
+        return hk;
+    }
+    private static string Clean(string k) => k.StartsWith('D') && k.Length == 2 && char.IsDigit(k[1]) ? k[1].ToString() : k;
+
+    [DllImport("user32.dll")] private static extern uint MapVirtualKey(uint uCode, uint uMapType);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetKeyNameText(int lParam, StringBuilder lpString, int nSize);
+    private static string KeyName(uint vk)
+    {
+        if (vk is >= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A) return ((char)vk).ToString();
+        if (vk is >= 0x70 and <= 0x87) return "F" + (vk - 0x6F);
+        var sb = new StringBuilder(64);
+        uint scan = MapVirtualKey(vk, 0);
+        if (scan != 0 && GetKeyNameText((int)(scan << 16), sb, sb.Capacity) > 0) return sb.ToString();
+        return "Key" + vk;
+    }
+}
+
+/// <summary>
+/// Application configuration persisted to %APPDATA%\OpenReplay\config.json
+/// </summary>
+public sealed class Config
+{
+    public int SettingsVersion { get; set; } = 3;
+
+    // Capture defaults: 1080p60 20Mbps
+    public int BufferSeconds { get; set; } = 30;
+    public int Fps { get; set; } = 60;
+    public string Resolution { get; set; } = "1920x1080"; // Native | WxH
+    public int BitrateMbps { get; set; } = 20;
+    public bool Audio { get; set; } = true;
+    public bool Mic { get; set; } = false;
+    public double SysGain { get; set; } = 1.0;
+    public double MicGain { get; set; } = 1.0;
+    public int MicDevice { get; set; } = 0;
+    public string AudioDeviceId { get; set; } = ""; // empty = default system render device
+    public AudioTrackMode AudioTrackMode { get; set; } = AudioTrackMode.Mixed;
+    public CaptureMode CaptureMode { get; set; } = CaptureMode.Desktop;
+    public string CaptureWindowTitle { get; set; } = "";
+    public int CaptureMonitor { get; set; } = 0; // ddagrab output_idx
+    public double HudOpacity { get; set; } = 0.94;
+    public bool Sound { get; set; } = true;
+    public bool ToastEnabled { get; set; } = true; // TODO: Set default back to true before final GitHub release
+    public bool HideOverlayFromCapture { get; set; } = false;
+    public string ToastPosition { get; set; } = "TopRight"; // TopRight|BottomRight|BottomLeft|TopCenter
+    public bool HasOverlayPos { get; set; }
+    public double OverlayX { get; set; }
+    public double OverlayY { get; set; }
+
+    // --- NVIDIA-style overlay mode ---
+    public OverlayStyle OverlayStyle { get; set; } = OverlayStyle.LeftSidebar; // LeftSidebar | FloatingCard
+
+    // --- Smart Auto-Clips ---
+    public bool AutoClipsEnabled { get; set; } = false;
+    public AutoClipSensitivity AutoClipSensitivity { get; set; } = AutoClipSensitivity.Medium;
+    public double AutoClipCooldownSeconds { get; set; } = 60.0;
+
+    public string Encoder { get; set; } = "Auto"; // Auto | h264_nvenc | h264_amf | h264_qsv | libx264
+    public string Theme { get; set; } = "AppleDarkGlass"; // AppleDarkGlass | Dark | TeenageEngineering
+    public double GlassIntensity { get; set; } = 0.35; // 0.0 = solid/off, 1.0 = max liquid glass
+    public string OutputFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "OpenReplay");
+    public Hotkey SaveHotkey { get; set; } = new() { Mods = 1 | 2, Vk = 0x53 };    // Ctrl+Alt+S
+    public Hotkey OverlayHotkey { get; set; } = new() { Mods = 1 | 2, Vk = 0x4F }; // Ctrl+Alt+O
+
+    public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenReplay");
+    public static string FilePath => Path.Combine(Dir, "config.json");
+
+    private static readonly JsonSerializerOptions Opt = new() { WriteIndented = true };
+
+    public static Config Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+            {
+                var c = JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath), Opt) ?? new Config();
+                bool changed = false;
+                if (c.SettingsVersion < 2) // v1 -> v2: crisp 1080p60 defaults replace the old 720p30 ones
+                {
+                    if (c.Fps == 30) c.Fps = 60;
+                    if (c.Resolution == "1280x720") c.Resolution = "1920x1080";
+                    if (c.BitrateMbps <= 0) c.BitrateMbps = 20;
+                    c.SettingsVersion = 2;
+                    changed = true;
+                }
+                if (c.SettingsVersion < 3)
+                {
+                    c.SettingsVersion = 3;
+                    changed = true;
+                }
+                if (string.IsNullOrWhiteSpace(c.Theme)) { c.Theme = "AppleDarkGlass"; changed = true; }
+                if (string.IsNullOrWhiteSpace(c.ToastPosition)) { c.ToastPosition = "TopRight"; changed = true; }
+                if (c.SettingsVersion < 4)
+                {
+                    if (string.Equals(c.ToastPosition, "BottomRight", StringComparison.OrdinalIgnoreCase))
+                        c.ToastPosition = "TopRight";
+                    c.SettingsVersion = 4;
+                    changed = true;
+                }
+                if (changed) c.Save();
+                return c;
+            }
+        }
+        catch { /* start fresh on corrupt config */ }
+        return new Config();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Opt));
+        }
+        catch { }
+    }
+
+    public Config Clone()
+    {
+        try
+        {
+            var json = JsonSerializer.Serialize(this, Opt);
+            return JsonSerializer.Deserialize<Config>(json, Opt) ?? new Config();
+        }
+        catch { return new Config(); }
+    }
+}
+
+
+
+
+

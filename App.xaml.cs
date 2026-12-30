@@ -22,9 +22,77 @@ public partial class App : System.Windows.Application
     private bool _startupToastShown;
     private string _lastStatus = "";
 
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct PROCESS_BASIC_INFORMATION
+    {
+        public IntPtr Reserved1;
+        public IntPtr PebBaseAddress;
+        public IntPtr Reserved2_0;
+        public IntPtr Reserved2_1;
+        public IntPtr UniqueProcessId;
+        public IntPtr InheritedFromUniqueProcessId;
+    }
+
+    [System.Runtime.InteropServices.DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(IntPtr processHandle, int processInformationClass,
+        ref PROCESS_BASIC_INFORMATION processInformation, uint processInformationLength, out uint returnLength);
+
+    private static int? TryGetParentPid(Process p)
+    {
+        try
+        {
+            var info = new PROCESS_BASIC_INFORMATION();
+            int status = NtQueryInformationProcess(p.Handle, 0, ref info, (uint)System.Runtime.InteropServices.Marshal.SizeOf(info), out _);
+            if (status != 0) return null;
+            return info.InheritedFromUniqueProcessId.ToInt32();
+        }
+        catch { return null; }
+    }
+
+    private static void CleanupOrphanFfmpegProcesses()
+    {
+        try
+        {
+            var myId = Environment.ProcessId;
+            var ffmpegPath = Recorder.FfmpegPath;
+            foreach (var p in Process.GetProcessesByName("ffmpeg"))
+            {
+                try
+                {
+                    string path = "";
+                    try { path = p.MainModule?.FileName ?? ""; } catch { path = ""; }
+                    if (!string.IsNullOrWhiteSpace(ffmpegPath) && !string.IsNullOrWhiteSpace(path) &&
+                        !string.Equals(path, ffmpegPath, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    int? ppid = TryGetParentPid(p);
+                    if (ppid == null) continue;
+                    if (ppid == myId) continue;
+
+                    bool parentIsLiveOpenReplay = false;
+                    try
+                    {
+                        var parent = Process.GetProcessById(ppid.Value);
+                        parentIsLiveOpenReplay = !parent.HasExited && parent.ProcessName.Contains("OpenReplay", StringComparison.OrdinalIgnoreCase);
+                    }
+                    catch { parentIsLiveOpenReplay = false; }
+
+                    if (!parentIsLiveOpenReplay)
+                    {
+                        try { p.Kill(entireProcessTree: true); } catch { try { p.Kill(); } catch { } }
+                    }
+                }
+                catch { }
+                finally { try { p.Dispose(); } catch { } }
+            }
+        }
+        catch { }
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        CleanupOrphanFfmpegProcesses();
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         DispatcherUnhandledException += (_, ex) => { Log(ex.Exception); ex.Handled = true; };
 

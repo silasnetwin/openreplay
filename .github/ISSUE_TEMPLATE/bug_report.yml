@@ -1,0 +1,59 @@
+name: Bug report
+description: Report a problem with OpenReplay
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please include enough detail so it can be reproduced.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect to happen, and what happened instead?
+      placeholder: Tell us what you see
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps to reproduce the issue.
+      placeholder: |
+        1. Open OpenReplay
+        2. Click ...
+        3. See error ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OpenReplay version / commit
+      placeholder: e.g. v0.1.0 or commit ab7d5c5
+    validations:
+      required: false
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: e.g. Windows 11 24H2
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU / encoder
+      placeholder: e.g. NVIDIA RTX 3060 (NVENC), AMD, Intel, or software only
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / screenshots
+      description: |
+        Attach screenshots if relevant. Logs can be found at:
+        - %LocalAppData%\OpenReplay\capture.log
+        - %LocalAppData%\OpenReplay\ffmpeg_last.log
+      placeholder: Paste relevant log lines or attach files
+    validations:
+      required: false

@@ -195,8 +195,8 @@ public partial class OverlayWindow : Window
     private void ApplyDockLayout(DockSpot spot)
     {
         bool vertical = spot == DockSpot.Left || spot == DockSpot.Right;
-        // Size
-        Width = vertical ? 196 : 560;
+        Width = vertical ? 132 : 560;
+        if (CardBorderEl != null) CardBorderEl.Padding = vertical ? new Thickness(10) : new Thickness(16, 14, 16, 14);
 
         if (HeaderGrid != null)
         {
@@ -212,10 +212,10 @@ public partial class OverlayWindow : Window
                 Grid.SetColumn(TogglesPanel, 0); Grid.SetRow(TogglesPanel, 1);
                 Grid.SetColumn(WindowBtnsPanel, 0); Grid.SetRow(WindowBtnsPanel, 2);
 
-                StatusPanel.Margin = new Thickness(0, 0, 0, 10);
-                TogglesPanel.Margin = new Thickness(0, 0, 0, 10);
-                TogglesPanel.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
-                WindowBtnsPanel.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+                StatusPanel.Margin = new Thickness(0, 0, 0, 8);
+                TogglesPanel.Margin = new Thickness(0, 0, 0, 8);
+                TogglesPanel.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+                WindowBtnsPanel.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
             }
             else
             {
@@ -245,6 +245,7 @@ public partial class OverlayWindow : Window
                 Grid.SetColumn(BufferPanel, 0); Grid.SetRow(BufferPanel, 0);
                 Grid.SetColumn(HudSaveBtn, 0); Grid.SetRow(HudSaveBtn, 1);
                 BufferPanel.Margin = new Thickness(0, 0, 0, 10);
+                BufferPanel.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
                 HudSaveBtn.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
             }
             else
@@ -254,42 +255,64 @@ public partial class OverlayWindow : Window
                 Grid.SetRow(BufferPanel, 0); Grid.SetColumn(BufferPanel, 0);
                 Grid.SetRow(HudSaveBtn, 0); Grid.SetColumn(HudSaveBtn, 1);
                 BufferPanel.Margin = new Thickness(0, 0, 0, 0);
+                BufferPanel.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
                 HudSaveBtn.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
             }
         }
 
-        // Make the card feel vertical: allow status text to wrap narrower
-        if (HudStatus != null) HudStatus.MaxWidth = vertical ? 140 : 240;
+        if (HudStatus != null) { HudStatus.MaxWidth = vertical ? 90 : 240; HudStatus.Visibility = vertical ? Visibility.Collapsed : Visibility.Visible; }
+        if (HudTitleText != null) { HudTitleText.Visibility = vertical ? Visibility.Collapsed : Visibility.Visible; }
+        if (StatusPanel != null) StatusPanel.Visibility = vertical ? Visibility.Collapsed : Visibility.Visible;
+        if (SaveHotkeyBadge != null) SaveHotkeyBadge.Visibility = vertical ? Visibility.Collapsed : Visibility.Visible;
+        if (SaveHotkeyText != null) SaveHotkeyText.Visibility = vertical ? Visibility.Collapsed : Visibility.Visible;
+        if (SaveBtnLabel != null) { SaveBtnLabel.Text = vertical ? "Save" : "Clip speichern"; SaveBtnLabel.FontSize = vertical ? 12 : 13; }
+        if (BufferLabel != null) BufferLabel.Visibility = vertical ? Visibility.Collapsed : Visibility.Visible;
+        if (BufferPanel != null) BufferPanel.Visibility = vertical ? Visibility.Collapsed : Visibility.Visible;
+        if (BufferPills != null) BufferPills.MaxWidth = vertical ? 100 : double.PositiveInfinity;
     }
 
     private void ApplyDockSpot(DockSpot spot)
     {
         ApplyDockLayout(spot);
         // update width-dependent layout before positioning
+        Measure(new System.Windows.Size(Width, double.PositiveInfinity));
+        Arrange(new Rect(0, 0, Width, DesiredSize.Height));
         UpdateLayout();
 
         var wa = SystemParameters.WorkArea;
         double w = ActualWidth > 0 ? ActualWidth : Width;
+        if (w <= 0 || double.IsNaN(w)) w = Width;
         double h = ActualHeight > 0 ? ActualHeight : Height;
+        if (h <= 0 || double.IsNaN(h)) h = DesiredSize.Height > 0 ? DesiredSize.Height : 160;
+
+        double left = 24;
+        double top = 24;
         switch (spot)
         {
             case DockSpot.Top:
-                Left = wa.Left + (wa.Width - w) / 2;
-                Top = wa.Top + 24;
+                left = wa.Left + (wa.Width - w) / 2;
+                top = wa.Top + 24;
                 break;
             case DockSpot.Bottom:
-                Left = wa.Left + (wa.Width - w) / 2;
-                Top = wa.Bottom - h - 24;
+                left = wa.Left + (wa.Width - w) / 2;
+                top = wa.Bottom - h - 24;
                 break;
             case DockSpot.Left:
-                Left = wa.Left + 24;
-                Top = wa.Top + (wa.Height - h) / 2;
+                left = wa.Left + 24;
+                top = wa.Top + (wa.Height - h) / 2;
                 break;
             case DockSpot.Right:
-                Left = wa.Right - w - 24;
-                Top = wa.Top + (wa.Height - h) / 2;
+                left = wa.Right - w - 24;
+                top = wa.Top + (wa.Height - h) / 2;
                 break;
         }
+
+        // clamp fully on-screen
+        left = Math.Max(wa.Left + 8, Math.Min(left, wa.Right - w - 8));
+        top = Math.Max(wa.Top + 8, Math.Min(top, wa.Bottom - h - 8));
+
+        Left = left;
+        Top = top;
         SaveDockSpot(spot);
     }
 
@@ -581,11 +604,12 @@ internal sealed class SnapTargetsWindow : Window
     private readonly Border _left;
     private readonly Border _right;
     private OverlayWindow.DockSpot? _active;
-    private const double HBoxW = 220;
-    private const double HBoxH = 72;
-    private const double VBoxW = 72;
-    private const double VBoxH = 220;
-    private const double Edge = 28;
+    // Clean "slot" shapes (Whisperflow-like): no text, subtle gray, blue when active.
+    private const double HBoxW = 168;
+    private const double HBoxH = 44;
+    private const double VBoxW = 44;
+    private const double VBoxH = 168;
+    private const double Edge = 26;
 
     public SnapTargetsWindow()
     {
@@ -602,10 +626,10 @@ internal sealed class SnapTargetsWindow : Window
         var canvas = new Canvas();
         Content = canvas;
 
-        _top = MakeBox(HBoxW, HBoxH, "Oben");
-        _bottom = MakeBox(HBoxW, HBoxH, "Unten");
-        _left = MakeBox(VBoxW, VBoxH, "Links", vertical: true);
-        _right = MakeBox(VBoxW, VBoxH, "Rechts", vertical: true);
+        _top = MakeSlot(HBoxW, HBoxH);
+        _bottom = MakeSlot(HBoxW, HBoxH);
+        _left = MakeSlot(VBoxW, VBoxH);   // vertical slot (tall)
+        _right = MakeSlot(VBoxW, VBoxH);  // vertical slot (tall)
         canvas.Children.Add(_top);
         canvas.Children.Add(_bottom);
         canvas.Children.Add(_left);
@@ -622,37 +646,31 @@ internal sealed class SnapTargetsWindow : Window
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
     [DllImport("user32.dll")] private static extern IntPtr SetWindowLong(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
-    private static Border MakeBox(double w, double h, string label, bool vertical = false)
+    private static Border MakeSlot(double w, double h)
     {
-        var tb = new TextBlock
+        // inner pill gives a clean "slot" feel (like placement targets)
+        var inner = new Border
         {
-            Text = label,
-            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD4, 0xD4, 0xD8)),
-            FontSize = 13,
-            FontWeight = FontWeights.SemiBold,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI"),
-            RenderTransformOrigin = new System.Windows.Point(0.5, 0.5)
+            CornerRadius = new CornerRadius(Math.Min(w, h) / 2),
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
+            Margin = new Thickness(6),
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
+            VerticalAlignment = System.Windows.VerticalAlignment.Stretch
         };
-        if (vertical)
-        {
-            // Keep text readable but box is clearly vertical; rotate text for a proper vertical slot feel.
-            tb.LayoutTransform = new RotateTransform(-90);
-        }
 
         return new Border
         {
             Width = w,
             Height = h,
-            CornerRadius = new CornerRadius(14),
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF)),
-            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF)),
-            BorderThickness = new Thickness(1.5),
-            Child = tb,
+            CornerRadius = new CornerRadius(Math.Min(w, h) / 2),
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)),
+            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
+            Child = inner,
             RenderTransformOrigin = new System.Windows.Point(0.5, 0.5),
             RenderTransform = new ScaleTransform(1, 1),
-            SnapsToDevicePixels = true
+            SnapsToDevicePixels = true,
+            Opacity = 0.92
         };
     }
 
@@ -692,21 +710,24 @@ internal sealed class SnapTargetsWindow : Window
 
     private static void SetState(Border box, bool active)
     {
+        var inner = box.Child as Border;
         if (active)
         {
-            box.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x55, 0x59, 0xA7, 0xF7)); // blue
-            box.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xEE, 0x7D, 0xB7, 0xFF));
-            box.BorderThickness = new Thickness(2);
-            if (box.RenderTransform is ScaleTransform st) { st.ScaleX = 1.10; st.ScaleY = 1.10; }
-            if (box.Child is TextBlock tb) tb.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEC, 0xF4, 0xFF));
+            box.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0x59, 0xA7, 0xF7));
+            box.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xD8, 0x8C, 0xC2, 0xFF));
+            box.BorderThickness = new Thickness(1.5);
+            box.Opacity = 1.0;
+            if (inner != null) inner.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x38, 0x8C, 0xC2, 0xFF));
+            if (box.RenderTransform is ScaleTransform st) { st.ScaleX = 1.12; st.ScaleY = 1.12; }
         }
         else
         {
-            box.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF));
-            box.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF));
-            box.BorderThickness = new Thickness(1.5);
+            box.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
+            box.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF));
+            box.BorderThickness = new Thickness(1);
+            box.Opacity = 0.92;
+            if (inner != null) inner.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
             if (box.RenderTransform is ScaleTransform st) { st.ScaleX = 1.0; st.ScaleY = 1.0; }
-            if (box.Child is TextBlock tb) tb.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD4, 0xD4, 0xD8));
         }
     }
 

@@ -30,6 +30,7 @@ public sealed class Recorder : IDisposable
     private volatile bool _watchdogEnabled = true;
     private DateTime _lastRestartAttempt = DateTime.MinValue;
     private const int WatchdogIntervalMs = 2000;
+    private int _watchdogRunning; // 0/1 guard
 
     public string SegmentDir { get; } = Path.Combine(Path.GetTempPath(), "OpenReplay", "segments");
     public string? ActiveEncoder { get; private set; }
@@ -103,6 +104,7 @@ public sealed class Recorder : IDisposable
 
     public async Task StartAsync(Config cfg)
     {
+        if (_disposed) return;
         _sysGain = cfg.SysGain; _micGain = cfg.MicGain; _micDevice = cfg.MicDevice; _audioDeviceId = cfg.AudioDeviceId ?? "";
         StopInternal();
         Directory.CreateDirectory(SegmentDir);
@@ -129,7 +131,7 @@ public sealed class Recorder : IDisposable
             if (started)
             {
                 _pruneTimer = new System.Threading.Timer(_ => Prune(noAudio.BufferSeconds), null, 1000, 2000);
-                _ = WatchdogLoop(noAudio);
+                EnsureWatchdog(noAudio);
                 string target = CaptureTargetLabel(noAudio);
                 Status($"● BUFFERING · {noAudio.Fps} FPS · {ActiveEncoder} · {noAudio.BitrateMbps} Mbps · {target} (no system audio)");
                 return;
@@ -149,7 +151,7 @@ public sealed class Recorder : IDisposable
         try { Directory.CreateDirectory(cfg.OutputFolder); } catch { }
 
         _pruneTimer = new System.Threading.Timer(_ => Prune(cfg.BufferSeconds), null, 1000, 2000);
-        _ = WatchdogLoop(cfg);
+        EnsureWatchdog(cfg);
         string target2 = CaptureTargetLabel(cfg);
         string ok = $"● BUFFERING · {cfg.Fps} FPS · {ActiveEncoder} · {cfg.BitrateMbps} Mbps · {target2}";
         AppendCaptureLog("START OK: " + ok);
@@ -704,53 +706,51 @@ public sealed class Recorder : IDisposable
         return s.Length > 180 ? s[..180] + "..." : s;
     }
 
+        // --------------------------------------------------------------
+    // Watchdog: monitors ffmpeg and auto-restarts when capture fails.
+    // Only ONE watchdog loop may run per Recorder instance.
     // --------------------------------------------------------------
-    // Watchdog: runs on a background thread, checks every ~2s whether
-    //          the ffmpeg process is still alive and producing frames.
-    //          If ffmpeg exited or appears stuck, it is killed and restarted.
-    // --------------------------------------------------------------
-    private async System.Threading.Tasks.Task WatchdogLoop(Config cfg)
+    private void EnsureWatchdog(Config cfg)
     {
-        while (_watchdogEnabled)
-        {
-            try
-            {
-                if (_ffmpeg is { HasExited: true })
-                {
-                    // ffmpeg died - try to restart after a short cooldown
-                    if (DateTime.Now - _lastRestartAttempt > TimeSpan.FromSeconds(2))
-                    {
-                        _lastRestartAttempt = DateTime.Now;
-                        try { RestartCapture(cfg); } catch { }
-                    }
-                }
-                else
-                {
-                    // Process alive - briefly check if it's still writing segments.
-                    // If no new segment in >5s, consider it stuck.
-                    if (_ffmpeg.HasExited) { } // already handled above
-                }
-            }
-            catch { }
-            await Task.Delay(WatchdogIntervalMs);
-        }
+        if (_disposed || !_watchdogEnabled) return;
+        if (Interlocked.CompareExchange(ref _watchdogRunning, 1, 0) != 0) return;
+        _ = Task.Run(() => WatchdogLoop(cfg));
     }
 
-    private void RestartCapture(Config cfg)
+    private async Task WatchdogLoop(Config cfg)
     {
         try
         {
-            _lastRestartAttempt = DateTime.Now;
-            StopInternal();
-            // Small delay before restarting so the old process fully exits
-            Task.Delay(500).Wait();
-            StartAsync(cfg);
+            while (!_disposed && _watchdogEnabled)
+            {
+                try
+                {
+                    var ff = _ffmpeg;
+                    if (!_disposed && _watchdogEnabled && ff is { HasExited: true })
+                    {
+                        if (DateTime.Now - _lastRestartAttempt > TimeSpan.FromSeconds(5))
+                        {
+                            _lastRestartAttempt = DateTime.Now;
+                            AppendCaptureLog("WATCHDOG: ffmpeg exited, restarting capture");
+                            Status("Capture stopped - restarting...");
+                            try { await StartAsync(cfg).ConfigureAwait(false); } catch (Exception ex) { AppendCaptureLog("WATCHDOG restart failed: " + ex.Message); }
+                            // continue loop; EnsureWatchdog() inside StartAsync is a no-op while this loop owns the guard
+                        }
+                    }
+                }
+                catch { }
+                await Task.Delay(WatchdogIntervalMs).ConfigureAwait(false);
+            }
         }
-        catch { }
+        finally
+        {
+            Interlocked.Exchange(ref _watchdogRunning, 0);
+        }
     }
 
     public void Dispose()
     {
+        _disposed = true;
         _watchdogEnabled = false;
         StopInternal();
     }

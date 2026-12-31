@@ -19,13 +19,16 @@
     <PackageReference Include="NAudio" Version="2.2.1" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Remove="tests\**\*.cs" />
     <Resource Include="Assets\icons\*.png" />
+    <Resource Include="Assets\icons-src\lucide\*.svg" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
     <Resource Include="Assets\icon.ico" />
     <Resource Include="Assets\icon.png" />
     <None Update="Assets\icon.ico"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
+    <None Update="Assets\icons-src\lucide\LUCIDE-LICENSE.txt"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
     <Content Include="Assets\app-icon.png"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
   </ItemGroup>
 </Project>

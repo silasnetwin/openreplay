@@ -306,12 +306,12 @@ public void ApplyGlassIntensity(Config? cfg)
         IconGlyph.Fill = System.Windows.Media.Brushes.Transparent;
         IconGlyph.StrokeThickness = 1.8;
 
-        // Icons: success = check, warning = record-off (circle+slash), error = x-circle
-        IconGlyph.Data = Geometry.Parse(kind switch
+        // Icons: success = check, warning = recording off, error = circled x.
+        IconGlyph.Data = (Geometry)FindResource(kind switch
         {
-            ToastKind.Success => "M 4,12 L 9,17 L 20,6",
-            ToastKind.Error => "M 12,4 A 8,8 0 1 0 12,20 A 8,8 0 1 0 12,4 Z M 9,9 L 15,15 M 15,9 L 9,15",
-            _ => "M 12,4 A 8,8 0 1 0 12,20 A 8,8 0 1 0 12,4 Z M 7.2,7.2 L 16.8,16.8"
+            ToastKind.Success => "IcoCheck",
+            ToastKind.Error => "IcoCircleX",
+            _ => "IcoCircleOff"
         });
 
         ProgressLine.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xD9, accent.R, accent.G, accent.B));

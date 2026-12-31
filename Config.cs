@@ -90,7 +90,7 @@ public sealed class Hotkey
 /// </summary>
 public sealed class Config
 {
-    public int SettingsVersion { get; set; } = 3;
+    public int SettingsVersion { get; set; } = 5;
 
     // Capture defaults: 1080p60 20Mbps
     public int BufferSeconds { get; set; } = 30;
@@ -109,7 +109,7 @@ public sealed class Config
     public int CaptureMonitor { get; set; } = 0; // ddagrab output_idx
     public double HudOpacity { get; set; } = 0.94;
     public bool Sound { get; set; } = true;
-    public bool ToastEnabled { get; set; } = true; // TODO: Set default back to true before final GitHub release
+    public bool ToastEnabled { get; set; } = true;
     public bool AutoUpdateEnabled { get; set; } = true;
     public bool HideOverlayFromCapture { get; set; } = false;
     public string ToastPosition { get; set; } = "TopRight"; // TopRight|BottomRight|BottomLeft|TopCenter
@@ -129,7 +129,7 @@ public sealed class Config
     public string Theme { get; set; } = "AppleDarkGlass"; // AppleDarkGlass | Dark | TeenageEngineering
     public double GlassIntensity { get; set; } = 0.35; // 0.0 = solid/off, 1.0 = max liquid glass
     public string OutputFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "OpenReplay");
-    public Hotkey SaveHotkey { get; set; } = new() { Mods = 1 | 2, Vk = 0x53 };    // Ctrl+Alt+S
+    public Hotkey SaveHotkey { get; set; } = new() { Mods = 1, Vk = 0x30 };        // Alt+0
     public Hotkey OverlayHotkey { get; set; } = new() { Mods = 1 | 2, Vk = 0x4F }; // Ctrl+Alt+O
 
     public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenReplay");
@@ -165,6 +165,14 @@ public sealed class Config
                     if (string.Equals(c.ToastPosition, "BottomRight", StringComparison.OrdinalIgnoreCase))
                         c.ToastPosition = "TopRight";
                     c.SettingsVersion = 4;
+                    changed = true;
+                }
+                if (c.SettingsVersion < 5)
+                {
+                    // Keep the previous default migration-friendly, but preserve user-customized hotkeys.
+                    if (c.SaveHotkey.Mods == (1 | 2) && c.SaveHotkey.Vk == 0x53)
+                        c.SaveHotkey = new Hotkey { Mods = 1, Vk = 0x30 };
+                    c.SettingsVersion = 5;
                     changed = true;
                 }
                 if (changed) c.Save();

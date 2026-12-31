@@ -1,7 +1,7 @@
 ﻿<Window x:Class="OpenReplay.ClipEditorWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="OpenReplay – Clip Editor" Width="920" Height="660" MinWidth="760" MinHeight="560"
+        Title="OpenReplay – Clip Editor" Width="1024" Height="760" MinWidth="820" MinHeight="660"
         WindowStartupLocation="CenterOwner" Background="#161617"
         Icon="pack://application:,,,/Assets/icon.ico">
     <WindowChrome.WindowChrome>
@@ -24,7 +24,7 @@
             <TextBlock x:Name="TitleText" Text="Clip bearbeiten" VerticalAlignment="Center" Margin="14,0,0,0"
                        Foreground="#F4F4F5" FontFamily="Inter, Inter Variable, Segoe UI Variable Display, Segoe UI" FontSize="13" FontWeight="SemiBold"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
-                <Button x:Name="CloseBtn" Width="46" Height="38" Background="Transparent" Foreground="#F4F4F5" BorderThickness="0" ToolTip="Schließen">
+                <Button x:Name="CloseBtn" Width="46" Height="38" Background="Transparent" Foreground="#F4F4F5" BorderThickness="0" AutomationProperties.Name="Schließen">
                         <Path Data="{StaticResource IcoClose}" Stroke="#F4F4F5" StrokeThickness="1.6" StrokeStartLineCap="Round" Width="10" Height="10" Stretch="Uniform"/>
                     </Button>
             </StackPanel>
@@ -35,23 +35,62 @@
         <Grid Grid.Row="1" Margin="16,16,16,0" MinHeight="220">
             <Border Background="#0A0A0C" CornerRadius="12" BorderBrush="#22FFFFFF" BorderThickness="1" ClipToBounds="True">
                 <Grid>
-                    <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Manual" ScrubbingEnabled="True" Stretch="Uniform"/>
-                    <Border VerticalAlignment="Bottom" Background="#99000000" Padding="12,10" Margin="12,8">
-                        <DockPanel>
-                            <Button x:Name="PlayPauseBtn" DockPanel.Dock="Left" Width="38" Height="32" Background="#22FFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1" ToolTip="Play/Pause (Leertaste)">
-                                <Path x:Name="PlayPauseIcon" Data="M 2,1 L 13,7 L 2,13 Z" Fill="#FFFFFF" Width="14" Height="14" Stretch="Uniform"/>
-                            </Button>
-
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                <Button x:Name="MuteBtn" Width="30" Height="30" Background="Transparent" BorderThickness="0" ToolTip="Stumm">
-                                    <Path x:Name="MuteIcon" Data="M 1,5 H 4 L 8,2 V 12 L 4,9 H 1 Z M 10,5 L 13,8 M 13,5 L 10,8" Stroke="#FFFFFF" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="#FFFFFF" Width="14" Height="14" Stretch="Uniform"/>
+                    <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Stop" ScrubbingEnabled="True" Stretch="Uniform"/>
+                    <Border VerticalAlignment="Bottom" Background="#E8101012" BorderBrush="#33222224" BorderThickness="1"
+                            CornerRadius="10" Padding="10,8" Margin="12,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="PlayPauseBtn" Width="40" Height="36" Background="#22FFFFFF"
+                                        BorderBrush="#33FFFFFF" BorderThickness="1" AutomationProperties.Name="Wiedergabe starten">
+                                    <Path x:Name="PlayPauseIcon" Data="{StaticResource IcoPlay}" Fill="#FFFFFF" Stroke="#FFFFFF"
+                                          StrokeThickness="1.2" Width="14" Height="14" Stretch="Uniform"/>
                                 </Button>
-                                <Slider x:Name="VolumeSlider" Width="80" Minimum="0" Maximum="1" Value="0.8" VerticalAlignment="Center" Margin="4,0,0,0"/>
-                                <TextBlock x:Name="TimeText" Foreground="#F4F4F5" VerticalAlignment="Center" Margin="12,0,0,0" FontFamily="Inter, Inter Variable, Segoe UI Variable Text, Segoe UI" FontSize="12" Text="00:00 / 00:00"/>
+                                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Wiedergabe" Foreground="#F4F4F5" FontSize="12" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Leertaste" Foreground="#A1A1AA" FontSize="12"/>
+                                </StackPanel>
                             </StackPanel>
 
-                            <Slider x:Name="PositionSlider" Margin="12,0,0,0" Minimum="0" Maximum="1" VerticalAlignment="Center"/>
-                        </DockPanel>
+                            <Border Grid.Column="1" HorizontalAlignment="Right" Background="#CC19191B"
+                                    BorderBrush="#332A2A2C" BorderThickness="1" CornerRadius="9" Padding="10,6">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="112"/>
+                                        <ColumnDefinition Width="42"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <TextBlock Text="Clip-Ton" Foreground="#F4F4F5" FontSize="12" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Nur Vorschau" Foreground="#A1A1AA" FontSize="12"/>
+                                    </StackPanel>
+                                    <Button x:Name="MuteBtn" Grid.Column="1" MinWidth="116" Height="34" Padding="8,0"
+                                            Background="#1FFFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1"
+                                            AutomationProperties.Name="Stummschalten">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path x:Name="MuteIcon" Data="{StaticResource IcoVolume}" Stroke="#FFFFFF" StrokeThickness="1.5"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                  Fill="Transparent" Width="15" Height="15" Stretch="Uniform"/>
+                                            <TextBlock x:Name="MuteLabelText" Text="Stummschalten" Foreground="#F4F4F5"
+                                                       FontSize="12" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Slider x:Name="VolumeSlider" Grid.Column="2" Width="100" Minimum="0" Maximum="1"
+                                            SmallChange="0.05" LargeChange="0.1" Value="0.8" IsMoveToPointEnabled="True"
+                                            VerticalAlignment="Center" Margin="8,0,2,0"
+                                            AutomationProperties.Name="Vorschau-Lautstärke"
+                                            ToolTip="Lautstärke nur für die Vorschau einstellen"/>
+                                    <TextBlock x:Name="VolumeValueText" Grid.Column="3" Width="38" Text="80%" TextAlignment="Right"
+                                               Foreground="#D4D4D8" VerticalAlignment="Center" Margin="4,0,0,0"
+                                               FontFamily="Inter, Inter Variable, Segoe UI Variable Text, Segoe UI" FontSize="12"
+                                               AutomationProperties.Name="Vorschau-Lautstärke in Prozent"/>
+                                </Grid>
+                            </Border>
+                        </Grid>
                     </Border>
                 </Grid>
             </Border>
@@ -59,76 +98,184 @@
 
         <!-- Trim / export controls -->
         <Border Grid.Row="2" Margin="16" Padding="16" Background="#0DFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="14">
-            <StackPanel>
-                <Grid>
-                    <TextBlock Text="Trimmen" Foreground="#F4F4F5" FontSize="13" FontWeight="SemiBold" FontFamily="Inter, Inter Variable, Segoe UI Variable Display, Segoe UI"/>
-                    <TextBlock x:Name="SelectionText" HorizontalAlignment="Right" Foreground="#A1A1AA" FontSize="12" FontFamily="Inter, Inter Variable, Segoe UI Variable Text, Segoe UI" Text="Auswahl: 0.0s"/>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="88"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Timeline" Foreground="#F4F4F5" FontSize="14" FontWeight="SemiBold"
+                                   FontFamily="Inter, Inter Variable, Segoe UI Variable Display, Segoe UI"/>
+                        <TextBlock x:Name="CurrentTimeText" Text="00:00" Foreground="#BFF83E" FontSize="14" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Margin="16,0,0,0" AutomationProperties.Name="Aktuelle Wiedergabeposition"/>
+                        <TextBlock Text="/" Foreground="#71717A" FontSize="12" VerticalAlignment="Center" Margin="6,0"/>
+                        <TextBlock x:Name="DurationText" Text="00:00" Foreground="#A1A1AA" FontSize="12"
+                                   VerticalAlignment="Center" AutomationProperties.Name="Cliplänge"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="ResetRangeBtn" Content="Ganzes Video" Height="30" Padding="10,0"
+                                Background="#14FFFFFF" Foreground="#D4D4D8" BorderBrush="#26FFFFFF" BorderThickness="1"
+                                AutomationProperties.AutomationId="ResetRangeBtn"
+                                ToolTip="Start und Ende auf die gesamte Cliplänge zurücksetzen"/>
+                        <TextBlock x:Name="SelectionText" HorizontalAlignment="Right" Foreground="#D4D4D8" FontSize="12"
+                                   VerticalAlignment="Center" Margin="12,0,0,0" Text="Auswahl 00:00–00:00 · 00:00"
+                                   AutomationProperties.Name="Ausgewählter Schnittbereich"/>
+                    </StackPanel>
                 </Grid>
 
-                <!-- Filmstrip / range area -->
-                <Grid Margin="0,10,0,0" Height="64">
-                    <Border CornerRadius="8" ClipToBounds="True" Background="#000000" BorderBrush="#22FFFFFF" BorderThickness="1">
-                        <Grid>
-                            <Image x:Name="FilmstripImage" Stretch="Fill" Opacity="0.72"/>
-                            <Canvas x:Name="RangeCanvas" Background="Transparent" ClipToBounds="True">
-                                <Border x:Name="LeftDim" Height="64" Background="#99000000" Canvas.Left="0" Width="0" IsHitTestVisible="False"/>
-                                <Border x:Name="RightDim" Height="64" Background="#99000000" Width="0" IsHitTestVisible="False"/>
-                                <Border x:Name="RangeHighlight" Height="64" Background="#2010B981" BorderBrush="#7010B981" BorderThickness="1,0,1,0" IsHitTestVisible="False"/>
+                <Border Grid.Row="1" Margin="0,10,0,0" CornerRadius="8" ClipToBounds="True" Background="#000000"
+                        BorderBrush="#33FFFFFF" BorderThickness="1">
+                    <Grid>
+                        <Image x:Name="FilmstripImage" Stretch="Fill" Opacity="0.78"/>
+                        <Canvas x:Name="RangeCanvas" Background="Transparent" ClipToBounds="True"
+                                ToolTip="Klicke zum Springen. Ziehe die großen grünen Griffe für Start und Ende."
+                                AutomationProperties.Name="Timeline. Klicken zum Springen; Start und Ende ziehen"
+                                AutomationProperties.HelpText="Der grüne Bereich wird behalten. Die abgedunkelten Bereiche werden beim Schnitt entfernt.">
+                            <Border x:Name="LeftDim" Height="78" Background="#A6000000" Canvas.Left="0" Width="0" IsHitTestVisible="False"/>
+                            <Border x:Name="RightDim" Height="78" Background="#A6000000" Width="0" IsHitTestVisible="False"/>
+                            <Border x:Name="RangeHighlight" Height="78" Background="#333BFF3E" BorderBrush="#BFF83E"
+                                    BorderThickness="1,0,1,0" IsHitTestVisible="False"/>
+                            <Border x:Name="PlayheadLine" Width="2" Height="78" Background="#FFFFFF" Opacity="0.98"
+                                    IsHitTestVisible="False"/>
 
-                                <Thumb x:Name="StartThumb" Width="10" Height="64" Cursor="SizeWE">
-                                    <Thumb.Template>
-                                        <ControlTemplate TargetType="Thumb">
-                                            <Border Background="#FB8700" CornerRadius="4" BorderBrush="#CC10B981" BorderThickness="1">
-                                                <Border Width="2" Height="18" CornerRadius="1" Background="#F4F4F5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Thumb.Template>
-                                </Thumb>
-                                <Thumb x:Name="EndThumb" Width="10" Height="64" Cursor="SizeWE">
-                                    <Thumb.Template>
-                                        <ControlTemplate TargetType="Thumb">
-                                            <Border Background="#FB8700" CornerRadius="4" BorderBrush="#CC10B981" BorderThickness="1">
-                                                <Border Width="2" Height="18" CornerRadius="1" Background="#F4F4F5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Thumb.Template>
-                                </Thumb>
-                            </Canvas>
-                        </Grid>
-                    </Border>
-                </Grid>
+                            <Thumb x:Name="StartThumb" Width="24" Height="78" Cursor="SizeWE" Focusable="True"
+                                   AutomationProperties.AutomationId="StartThumb"
+                                   ToolTip="Start des Schnitts ziehen oder mit den Pfeiltasten anpassen"
+                                   AutomationProperties.Name="Schnittstart">
+                                <Thumb.Template>
+                                    <ControlTemplate TargetType="Thumb">
+                                        <Border x:Name="ThumbSurface" Background="#BFF83E" CornerRadius="5"
+                                                BorderBrush="#E6FFFFFF" BorderThickness="1">
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <Border Width="8" Height="2" Margin="0,1" Background="#10140C" CornerRadius="1"/>
+                                                <Border Width="8" Height="2" Margin="0,1" Background="#10140C" CornerRadius="1"/>
+                                                <Border Width="8" Height="2" Margin="0,1" Background="#10140C" CornerRadius="1"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="ThumbSurface" Property="BorderBrush" Value="#FFFFFF"/>
+                                                <Setter TargetName="ThumbSurface" Property="BorderThickness" Value="2"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Thumb.Template>
+                            </Thumb>
+                            <Thumb x:Name="EndThumb" Width="24" Height="78" Cursor="SizeWE" Focusable="True"
+                                   AutomationProperties.AutomationId="EndThumb"
+                                   ToolTip="Ende des Schnitts ziehen oder mit den Pfeiltasten anpassen"
+                                   AutomationProperties.Name="Schnittende">
+                                <Thumb.Template>
+                                    <ControlTemplate TargetType="Thumb">
+                                        <Border x:Name="ThumbSurface" Background="#BFF83E" CornerRadius="5"
+                                                BorderBrush="#E6FFFFFF" BorderThickness="1">
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <Border Width="8" Height="2" Margin="0,1" Background="#10140C" CornerRadius="1"/>
+                                                <Border Width="8" Height="2" Margin="0,1" Background="#10140C" CornerRadius="1"/>
+                                                <Border Width="8" Height="2" Margin="0,1" Background="#10140C" CornerRadius="1"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="ThumbSurface" Property="BorderBrush" Value="#FFFFFF"/>
+                                                <Setter TargetName="ThumbSurface" Property="BorderThickness" Value="2"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Thumb.Template>
+                            </Thumb>
+                        </Canvas>
+                    </Grid>
+                </Border>
 
-                <Grid Margin="0,8,0,0">
+                <Grid Grid.Row="2" Margin="0,4,0,0" Height="18">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Start:" Foreground="#A1A1AA" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <TextBox x:Name="StartBox" Width="90" Height="32" VerticalContentAlignment="Center" Padding="8,0" Text="0.0" />
-                        <Button x:Name="SetStartBtn" Content="Hier setzen" Margin="8,0,0,0" Height="32" Padding="12,0"><Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources></Button>
+                    <TextBlock x:Name="Tick0" Grid.Column="0" Text="00:00.0" Foreground="#A1A1AA" FontSize="12"
+                               HorizontalAlignment="Left"/>
+                    <TextBlock x:Name="Tick1" Grid.Column="0" Text="00:00.0" Foreground="#71717A" FontSize="12"
+                               HorizontalAlignment="Right"/>
+                    <TextBlock x:Name="Tick2" Grid.Column="1" Text="00:00.0" Foreground="#71717A" FontSize="12"
+                               HorizontalAlignment="Right"/>
+                    <TextBlock x:Name="Tick3" Grid.Column="2" Text="00:00.0" Foreground="#71717A" FontSize="12"
+                               HorizontalAlignment="Right"/>
+                    <TextBlock x:Name="Tick4" Grid.Column="3" Text="00:00.0" Foreground="#A1A1AA" FontSize="12"
+                               HorizontalAlignment="Right"/>
+                </Grid>
+
+                <Grid Grid.Row="3" Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Start" Foreground="#D4D4D8" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBox x:Name="StartBox" Width="72" Height="32" VerticalContentAlignment="Center" Padding="8,0" Text="0.0"
+                                 AutomationProperties.Name="Startzeit in Sekunden" ToolTip="Startzeit in Sekunden. Mit Enter übernehmen."/>
+                        <TextBlock Text="s" Foreground="#A1A1AA" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                        <Button x:Name="SetStartBtn" Content="Start hier" ToolTip="Start an der aktuellen Wiedergabeposition setzen"
+                                Margin="10,0,0,0" Height="32" Padding="12,0">
+                            <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                        </Button>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                        <TextBlock Text="Ende:" Foreground="#A1A1AA" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <TextBox x:Name="EndBox" Width="90" Height="32" VerticalContentAlignment="Center" Padding="8,0" Text="0.0" />
-                        <Button x:Name="SetEndBtn" Content="Hier setzen" Margin="8,0,0,0" Height="32" Padding="12,0"><Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources></Button>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <TextBlock Text="Ende" Foreground="#D4D4D8" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBox x:Name="EndBox" Width="72" Height="32" VerticalContentAlignment="Center" Padding="8,0" Text="0.0"
+                                 AutomationProperties.Name="Endzeit in Sekunden" ToolTip="Endzeit in Sekunden. Mit Enter übernehmen."/>
+                        <TextBlock Text="s" Foreground="#A1A1AA" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                        <Button x:Name="SetEndBtn" Content="Ende hier" ToolTip="Ende an der aktuellen Wiedergabeposition setzen"
+                                Margin="10,0,0,0" Height="32" Padding="12,0">
+                            <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                        </Button>
                     </StackPanel>
                 </Grid>
 
-                <DockPanel Margin="0,14,0,0" LastChildFill="False">
-                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                        <Button x:Name="TrimCopyBtn" Content="Als neuen Clip speichern" Height="34" Padding="14,0" Margin="0,0,8,0" Background="#1A10B981" Foreground="#D4F7EC" BorderBrush="#4010B981" BorderThickness="1"><Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources></Button>
-                        <Button x:Name="ReplaceBtn" Content="Original ersetzen" Height="34" Padding="14,0" Background="#14FFFFFF" Foreground="#F4F4F5" BorderBrush="#26FFFFFF" BorderThickness="1"><Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources></Button>
+                <Grid Grid.Row="4" Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Schnitt speichern" Foreground="#A1A1AA" FontSize="12" Margin="0,0,0,5"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="TrimCopyBtn" Content="Als neuen Clip speichern"
+                                    ToolTip="Den ausgewählten Schnitt als separate Datei speichern. Das Original bleibt erhalten."
+                                    Height="34" Padding="14,0" Margin="0,0,8,0" Background="#BFF83E" Foreground="#10140C"
+                                    BorderBrush="#BFF83E" BorderThickness="1" FontWeight="SemiBold">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                            </Button>
+                            <Button x:Name="ReplaceBtn" Content="Original ersetzen…"
+                                    ToolTip="Das Original durch den ausgewählten Schnitt ersetzen"
+                                    Height="34" Padding="12,0" Background="#14FFFFFF" Foreground="#F4F4F5"
+                                    BorderBrush="#26FFFFFF" BorderThickness="1">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                            </Button>
+                        </StackPanel>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                        <Button x:Name="Discord10Btn" Content="Discord (&lt; 10 MB)" Height="34" Padding="14,0" Margin="0,0,8,0" Background="#1A6366F1" Foreground="#E0E7FF" BorderBrush="#406366F1" BorderThickness="1"><Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources></Button>
-                        <Button x:Name="Discord25Btn" Content="Discord (&lt; 25 MB)" Height="34" Padding="14,0" Background="#14FFFFFF" Foreground="#F4F4F5" BorderBrush="#26FFFFFF" BorderThickness="1"><Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources></Button>
+                    <StackPanel Grid.Column="2" HorizontalAlignment="Right">
+                        <TextBlock Text="Für Discord exportieren" Foreground="#A1A1AA" FontSize="12" Margin="0,0,0,5"
+                                   HorizontalAlignment="Right"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="Discord10Btn" Content="Unter 10 MB" ToolTip="Schnitt für Discord auf unter 10 MB komprimieren"
+                                    Height="34" Padding="12,0" Margin="0,0,8,0" Background="#1A6366F1" Foreground="#E0E7FF"
+                                    BorderBrush="#406366F1" BorderThickness="1">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                            </Button>
+                            <Button x:Name="Discord25Btn" Content="Unter 25 MB" ToolTip="Schnitt für Discord auf unter 25 MB komprimieren"
+                                    Height="34" Padding="12,0" Background="#14FFFFFF" Foreground="#F4F4F5"
+                                    BorderBrush="#26FFFFFF" BorderThickness="1">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                            </Button>
+                        </StackPanel>
                     </StackPanel>
-                </DockPanel>
+                </Grid>
 
-                <TextBlock x:Name="StatusText" Margin="0,10,0,0" Foreground="#A1A1AA" FontSize="11" TextWrapping="Wrap"
-                           Text="Trim nutzt ffmpeg -c copy (schnell, ohne Neukodieren). Discord-Export kodiert nur den gewählten Bereich."/>
-            </StackPanel>
+                <TextBlock x:Name="StatusText" Grid.Row="5" Margin="0,9,0,0" Foreground="#A1A1AA" FontSize="12"
+                           TextWrapping="Wrap" Text="Klicke die Timeline zum Springen. Ziehe die grünen Griffe für Start und Ende."/>
+            </Grid>
         </Border>
     </Grid>
 </Window>

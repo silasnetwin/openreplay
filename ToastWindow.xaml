@@ -77,10 +77,10 @@
                     <!-- Close button -->
                     <Button x:Name="CloseBtn" Grid.Column="2" Width="28" Height="28" VerticalAlignment="Top"
                             Margin="0,-2,-4,0" Background="Transparent" BorderThickness="0" Cursor="Hand"
-                            ToolTip="Schließen" Focusable="False">
-                        <Path Data="M 0,0 L 8,8 M 8,0 L 0,8" Stroke="#8A8A93" StrokeThickness="1.4"
-                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                              Width="8" Height="8" Stretch="Uniform"/>
+                            AutomationProperties.Name="Schließen" Focusable="False">
+                        <Path Data="{StaticResource IcoClose}" Stroke="#8A8A93" StrokeThickness="1.4"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Width="10" Height="10" Stretch="Uniform"/>
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">

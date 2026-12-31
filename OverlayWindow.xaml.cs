@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -12,7 +12,6 @@ public partial class OverlayWindow : Window
 {
     private Config _cfg = new();
     private IntPtr _hwnd;
-    private bool _init;
     private bool _allowClose;
     private string _lastStatus = "";
 
@@ -53,10 +52,8 @@ public partial class OverlayWindow : Window
     public void Init(Config cfg)
     {
         _cfg = cfg;
-        _init = true;
         Wire();
         LoadFromConfig();
-        _init = false;
     }
 
     private bool _dragging;
@@ -430,26 +427,23 @@ public partial class OverlayWindow : Window
         return template;
     }
 
-        private void UpdateQuickToggles()
+    private void UpdateQuickToggles()
     {
         StyleQuickToggle(AudioToggleBtn, _cfg.Audio);
         StyleQuickToggle(MicToggleBtn, _cfg.Mic);
+
         if (AudioIconPath != null)
         {
-            AudioIconPath.Data = Geometry.Parse(_cfg.Audio
-                ? "M18.82 4.68652C19.8191 5.61821 20.6167 6.74472 21.1636 7.99657C21.7105 9.24842 21.9952 10.5991 21.9999 11.9652C22.0047 13.3313 21.7295 14.6838 21.1914 15.9395C20.6532 17.1951 19.8635 18.3272 18.8709 19.2658M16.092 7.61194C16.6915 8.17095 17.17 8.84686 17.4982 9.59797C17.8263 10.3491 17.9971 11.1595 18 11.9791C18.0028 12.7988 17.8377 13.6103 17.5148 14.3637C17.1919 15.1171 16.7181 15.7963 16.1225 16.3595M7.4803 15.4069L9.15553 17.48C10.0288 18.5607 10.4655 19.1011 10.848 19.1599C11.1792 19.2108 11.5138 19.0925 11.7394 18.8448C12 18.5586 12 17.8638 12 16.4744V7.52572C12 6.13627 12 5.44155 11.7394 5.15536C11.5138 4.90761 11.1792 4.78929 10.848 4.84021C10.4655 4.89904 10.0288 5.43939 9.15553 6.52009L7.4803 8.59319C7.30388 8.81151 7.21567 8.92067 7.10652 8.99922C7.00982 9.06881 6.90147 9.12056 6.78656 9.15204C6.65687 9.18756 6.51652 9.18756 6.23583 9.18756H4.8125C4.0563 9.18756 3.6782 9.18756 3.37264 9.2885C2.77131 9.48716 2.2996 9.95887 2.10094 10.5602C2 10.8658 2 11.2439 2 12.0001C2 12.7563 2 13.1344 2.10094 13.4399C2.2996 14.0413 2.77131 14.513 3.37264 14.7116C3.6782 14.8126 4.0563 14.8126 4.8125 14.8126H6.23583C6.51652 14.8126 6.65687 14.8126 6.78656 14.8481C6.90147 14.8796 7.00982 14.9313 7.10652 15.0009C7.21567 15.0794 7.30388 15.1886 7.4803 15.4069Z"
-                : "M16.1716 9.17117L21.8284 14.828M16.1716 14.828L21.8284 9.17117M7.4803 15.4065L9.15553 17.4796C10.0288 18.5603 10.4655 19.1006 10.848 19.1594C11.1792 19.2104 11.5138 19.092 11.7394 18.8443C12 18.5581 12 17.8634 12 16.4739V7.52526C12 6.13581 12 5.44109 11.7394 5.1549C11.5138 4.90715 11.1792 4.78884 10.848 4.83975C10.4655 4.89858 10.0288 5.43893 9.15553 6.51963L7.4803 8.59273C7.30388 8.81105 7.21567 8.92021 7.10652 8.99876C7.00982 9.06835 6.90147 9.1201 6.78656 9.15158C6.65687 9.1871 6.51652 9.1871 6.23583 9.1871H4.8125C4.0563 9.1871 3.6782 9.1871 3.37264 9.28804C2.77131 9.4867 2.2996 9.95841 2.10094 10.5597C2 10.8653 2 11.2434 2 11.9996C2 12.7558 2 13.1339 2.10094 13.4395C2.2996 14.0408 2.77131 14.5125 3.37264 14.7112C3.6782 14.8121 4.0563 14.8121 4.8125 14.8121H6.23583C6.51652 14.8121 6.65687 14.8121 6.78656 14.8476C6.90147 14.8791 7.00982 14.9308 7.10652 15.0004C7.21567 15.079 7.30388 15.1881 7.4803 15.4065Z");
+            AudioIconPath.Data = (Geometry)FindResource(_cfg.Audio ? "IcoVolume" : "IcoVolumeOff");
             AudioIconPath.Opacity = _cfg.Audio ? 1.0 : 0.45;
         }
+
         if (MicIconPath != null)
         {
-            MicIconPath.Data = Geometry.Parse(_cfg.Mic
-                ? "M14.5 10.5V5.5C14.5 4.11929 13.3807 3 12 3C10.6193 3 9.5 4.11929 9.5 5.5V10.5C9.5 11.8807 10.6193 13 12 13C13.3807 13 14.5 11.8807 14.5 10.5ZM12 1C9.51472 1 7.5 3.01472 7.5 5.5V10.5C7.5 12.9853 9.51472 15 12 15C14.4853 15 16.5 12.9853 16.5 10.5V5.5C16.5 3.01472 14.4853 1 12 1Z M12 17C5.49999 17 5.99999 12 5.99999 12C5.99999 12 6.00001 11 5.00001 11C4.00001 11 3.99999 12 3.99999 12C3.99999 12 3.54013 18.4382 11 18.9657V22C11 22.5523 11.4477 23 12 23C12.5523 23 13 22.5523 13 22V18.9657C20.4599 18.4382 20 12 20 12C20 12 20 11 19 11C18 11 18 12 18 12C18 12 18.5 17 12 17Z"
-                : "M14.5 5.5V10.5C14.5 10.7937 14.4494 11.0755 14.3563 11.3373L15.85 12.831C16.2625 12.1511 16.5 11.3533 16.5 10.5V5.5C16.5 3.01472 14.4853 1 12 1C9.83144 1 8.02115 2.53393 7.59497 4.57595L9.5 6.48099V5.5C9.5 4.11929 10.6193 3 12 3C13.3807 3 14.5 4.11929 14.5 5.5Z M12.0543 14.9997L7.5 10.4454V10.5C7.5 12.9853 9.51472 15 12 15C12.0181 15 12.0362 14.9999 12.0543 14.9997Z M13.8888 16.8342L15.5381 18.4835C14.8149 18.7268 13.9751 18.8968 13 18.9657V22C13 22.5523 12.5523 23 12 23C11.4477 23 11 22.5523 11 22V18.9657C3.54013 18.4382 3.99999 12 3.99999 12C3.99999 12 4.00001 11 5.00001 11C6.00001 11 5.99999 12 5.99999 12C5.99999 12 5.49999 17 12 17C12.7098 17 13.3361 16.9404 13.8888 16.8342Z M18.9402 15.9212L17.4661 14.4471C18.1215 13.215 18 12 18 12C18 12 18 11 19 11C20 11 20 12 20 12C20 12 20.1459 14.0427 18.9402 15.9212Z M2.00789 3.42206C1.61737 3.03154 1.61737 2.39838 2.00789 2.00785C2.39841 1.61733 3.03158 1.61733 3.4221 2.00785L22.0004 20.5862C22.391 20.9767 22.391 21.6099 22.0004 22.0004C21.6099 22.3909 20.9767 22.3909 20.5862 22.0004L2.00789 3.42206Z");
+            MicIconPath.Data = (Geometry)FindResource(_cfg.Mic ? "IcoMic" : "IcoMicOff");
             MicIconPath.Opacity = _cfg.Mic ? 1.0 : 0.45;
         }
     }
-
     private static void StyleQuickToggle(System.Windows.Controls.Button btn, bool active)
     {
         btn.Background = new SolidColorBrush(active
@@ -474,12 +468,12 @@ public partial class OverlayWindow : Window
     private void UpdateSaveHotkey()
     {
         SaveHotkeyText.Text = _cfg.SaveHotkey.Display;
-        HudSaveBtn.ToolTip = $"Clip speichern ({_cfg.SaveHotkey.Display})";
     }
 
     public void SetStatus(string s)
     {
-        _lastStatus = s ?? "";
+        s ??= "";
+        _lastStatus = s;
         bool buffering = s.Contains("BUFFERING", StringComparison.OrdinalIgnoreCase) || s.StartsWith("●") || s.StartsWith("?");
         bool paused = s.Contains("Paused", StringComparison.OrdinalIgnoreCase) || s.Contains("Pausiert", StringComparison.OrdinalIgnoreCase);
         bool stopped = s.Contains("Stopped", StringComparison.OrdinalIgnoreCase);

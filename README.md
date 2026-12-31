@@ -22,7 +22,7 @@ OpenReplay keeps a replay buffer running in the background and saves the last mo
 | Action | Hotkey |
 |---|---|
 | Save clip | `Alt+0` |
-| Toggle HUD overlay | `Alt+9` |
+| Toggle HUD overlay | `Ctrl+Alt+O` |
 
 Hotkeys can be changed in settings.
 

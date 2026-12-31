@@ -11,16 +11,17 @@ public static class ClipExportService
     public static async Task<string?> TrimCopyAsync(string input, double startSec, double endSec, string outputPath)
     {
         if (endSec <= startSec) endSec = startSec + 0.1;
+        double duration = endSec - startSec;
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+        // With input-side -ss, input-side -to is relative to the seek and can overshoot the chosen end.
         var args = new List<string>
         {
             "-y",
             "-ss", startSec.ToString("0.###", CultureInfo.InvariantCulture),
-            "-to", endSec.ToString("0.###", CultureInfo.InvariantCulture),
+            "-t", duration.ToString("0.###", CultureInfo.InvariantCulture),
             "-i", input,
             "-c", "copy",
             "-map", "0",
-            "-avoid_negative_ts", "make_zero",
             outputPath
         };
         var (ok, err) = await RunFfmpegAsync(args);
@@ -42,7 +43,7 @@ public static class ClipExportService
         {
             "-y",
             "-ss", startSec.ToString("0.###", CultureInfo.InvariantCulture),
-            "-to", endSec.ToString("0.###", CultureInfo.InvariantCulture),
+            "-t", duration.ToString("0.###", CultureInfo.InvariantCulture),
             "-i", input,
             "-map", "0:v:0",
             "-map", "0:a?",
@@ -111,7 +112,7 @@ public static class ClipExportService
         {
             "-y",
             "-ss", startSec.ToString("0.###", CultureInfo.InvariantCulture),
-            "-to", endSec.ToString("0.###", CultureInfo.InvariantCulture),
+            "-t", Math.Max(0.1, endSec - startSec).ToString("0.###", CultureInfo.InvariantCulture),
             "-i", input,
             "-map", "0:v:0",
             "-map", "0:a?",

@@ -61,13 +61,16 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="CaptionGlyph" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
-            <Setter Property="FontSize" Value="10"/>
-            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-            <Setter Property="HorizontalAlignment" Value="Center"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="TextOptions.TextRenderingMode" Value="Grayscale"/>
+        <Style x:Key="CaptionIcon" TargetType="Path">
+            <Setter Property="Width" Value="14"/>
+            <Setter Property="Height" Value="14"/>
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+            <Setter Property="StrokeThickness" Value="1.7"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="Fill" Value="Transparent"/>
+            <Setter Property="Stretch" Value="Uniform"/>
         </Style>
 
         <!-- ===== Icon rail buttons (Medal style) ===== -->
@@ -108,6 +111,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#E8E8E8"/>
             <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
             <Setter Property="Padding" Value="10,6"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -139,6 +143,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#C9C9C9"/>
             <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
@@ -296,68 +301,68 @@
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                     <Image x:Name="TitleIcon" Source="pack://application:,,,/Assets/icon.png" Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
-                    <Button x:Name="NavBackBtn" Style="{StaticResource IconGhostButton}" Width="30" Height="30" Margin="12,0,0,0" ToolTip="Bibliothek">
-                        <Path Data="M15 5 L8 12 L15 19" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="15" Height="15" Stretch="Uniform"/>
+                    <Button x:Name="NavBackBtn" Style="{StaticResource IconGhostButton}" Width="30" Height="30" Margin="12,0,0,0" AutomationProperties.Name="Bibliothek">
+                        <Path Data="{StaticResource IcoChevronLeft}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="15" Height="15" Stretch="Uniform"/>
                     </Button>
-                    <Button x:Name="NavFwdBtn" Style="{StaticResource IconGhostButton}" Width="30" Height="30" ToolTip="Einstellungen">
-                        <Path Data="M9 5 L16 12 L9 19" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="15" Height="15" Stretch="Uniform"/>
+                    <Button x:Name="NavFwdBtn" Style="{StaticResource IconGhostButton}" Width="30" Height="30" AutomationProperties.Name="Einstellungen">
+                        <Path Data="{StaticResource IcoChevronRight}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="15" Height="15" Stretch="Uniform"/>
                     </Button>
 
                     <!-- capture source chip -> settings -->
-                    <Button x:Name="CaptureSummaryBtn" Style="{StaticResource TitleChip}" Margin="14,0,0,0" ToolTip="Aufnahme-Einstellungen öffnen">
+                    <Button x:Name="CaptureSummaryBtn" Style="{StaticResource TitleChip}" Margin="14,0,0,0" AutomationProperties.Name="Aufnahme-Einstellungen öffnen">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="CaptureSummaryText" Text="Desktop" VerticalAlignment="Center"/>
-                            <Path Data="M4 6 L8 10 L12 6" Stroke="#8A8A8A" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="13" Height="13" Stretch="Uniform" Margin="6,1,0,0" VerticalAlignment="Center"/>
+                            <Path Data="{StaticResource IcoChevronDown}" Stroke="#8A8A8A" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="13" Height="13" Stretch="Uniform" Margin="6,1,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 
                     <!-- save chip (hotkey + buffer length) -> saves clip -->
-                    <Button x:Name="SaveClipNowBtn" Style="{StaticResource TitleChip}" Margin="4,0,0,0" ToolTip="Letzten Moment als Clip speichern">
+                    <Button x:Name="SaveClipNowBtn" Style="{StaticResource TitleChip}" Margin="4,0,0,0" AutomationProperties.Name="Letzten Moment als Clip speichern">
                         <StackPanel Orientation="Horizontal">
                             <Border Background="#262628" BorderBrush="#454547" BorderThickness="1" CornerRadius="6" Padding="8,3" VerticalAlignment="Center">
                                 <TextBlock x:Name="SaveHotkeyHint" Text="Alt+0" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF"/>
                             </Border>
                             <TextBlock x:Name="BufferChipText" Text="Clip 60s" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                            <Path Data="M4 6 L8 10 L12 6" Stroke="#8A8A8A" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="13" Height="13" Stretch="Uniform" Margin="6,1,0,0" VerticalAlignment="Center"/>
+                            <Path Data="{StaticResource IcoChevronDown}" Stroke="#8A8A8A" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="13" Height="13" Stretch="Uniform" Margin="6,1,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 
                     <!-- quality chip -> settings -->
-                    <Button x:Name="QualityChipBtn" Style="{StaticResource TitleChip}" Margin="4,0,0,0" ToolTip="Qualitäts-Einstellungen öffnen">
+                    <Button x:Name="QualityChipBtn" Style="{StaticResource TitleChip}" Margin="4,0,0,0" AutomationProperties.Name="Qualitäts-Einstellungen öffnen">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="QualityChipText" Text="1080p 60fps" VerticalAlignment="Center"/>
-                            <Path Data="M4 6 L8 10 L12 6" Stroke="#8A8A8A" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="13" Height="13" Stretch="Uniform" Margin="6,1,0,0" VerticalAlignment="Center"/>
+                            <Path Data="{StaticResource IcoChevronDown}" Stroke="#8A8A8A" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="13" Height="13" Stretch="Uniform" Margin="6,1,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="TitleSearchBtn" Style="{StaticResource IconGhostButton}" ToolTip="Suchen">
-                        <Path Data="M10.5 3.5a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM15.8 15.8 21 21" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="17" Height="17" Stretch="Uniform"/>
+                    <Button x:Name="TitleSearchBtn" Style="{StaticResource IconGhostButton}" AutomationProperties.Name="Suchen">
+                        <Path Data="{StaticResource IcoSearch}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="17" Height="17" Stretch="Uniform"/>
                     </Button>
-                    <Button x:Name="TitleHudBtn" Style="{StaticResource IconGhostButton}" ToolTip="HUD-Overlay öffnen">
-                        <Path Data="{StaticResource IcoWindow}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="17" Height="17" Stretch="Uniform"/>
+                    <Button x:Name="TitleHudBtn" Style="{StaticResource IconGhostButton}" AutomationProperties.Name="HUD-Overlay öffnen">
+                        <Path Data="{StaticResource IcoAppWindow}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="17" Height="17" Stretch="Uniform"/>
                     </Button>
-                    <Button x:Name="TitleSettingsBtn" Style="{StaticResource IconGhostButton}" ToolTip="Einstellungen">
+                    <Button x:Name="TitleSettingsBtn" Style="{StaticResource IconGhostButton}" AutomationProperties.Name="Einstellungen">
                         <Path Data="{StaticResource IcoSettings}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="17" Height="17" Stretch="Uniform"/>
                     </Button>
-                    <Button x:Name="TitleBellBtn" Style="{StaticResource IconGhostButton}" ToolTip="Nach Updates suchen">
-                        <TextBlock Text="&#xE706;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    <Button x:Name="TitleUpdateBtn" Style="{StaticResource IconGhostButton}" AutomationProperties.Name="Nach Updates suchen">
+                        <Path Data="{StaticResource IcoRefresh}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="17" Height="17" Stretch="Uniform"/>
                     </Button>
-                    <Button x:Name="TitleAvatarBtn" Style="{StaticResource IconGhostButton}" Width="34" Height="34" Margin="2,0,2,0" ToolTip="Einstellungen">
+                    <Button x:Name="TitleAvatarBtn" Style="{StaticResource IconGhostButton}" Width="34" Height="34" Margin="2,0,2,0" AutomationProperties.Name="Einstellungen">
                         <Border Width="26" Height="26" CornerRadius="13" Background="#2A2A2B" BorderBrush="#3D3D3F" BorderThickness="1" ClipToBounds="True">
                             <Image Source="pack://application:,,,/Assets/icon.png" Width="18" Height="18" RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                     </Button>
                     <StackPanel Orientation="Horizontal" Margin="6,0,0,0">
-                        <Button x:Name="MinBtn" Style="{StaticResource CaptionButton}" ToolTip="Minimieren">
-                            <TextBlock Style="{StaticResource CaptionGlyph}" Text="&#xE921;"/>
+                        <Button x:Name="MinBtn" Style="{StaticResource CaptionButton}" AutomationProperties.Name="Minimieren">
+                            <Path Data="{StaticResource IcoMinimize}" Style="{StaticResource CaptionIcon}"/>
                         </Button>
-                        <Button x:Name="MaxBtn" Style="{StaticResource CaptionButton}" ToolTip="Maximieren">
-                            <TextBlock x:Name="MaxIcon" Style="{StaticResource CaptionGlyph}" Text="&#xE922;"/>
+                        <Button x:Name="MaxBtn" Style="{StaticResource CaptionButton}" AutomationProperties.Name="Maximieren">
+                            <Path x:Name="MaxIcon" Data="{StaticResource IcoMaximize}" Style="{StaticResource CaptionIcon}"/>
                         </Button>
-                        <Button x:Name="CloseBtn" Style="{StaticResource CaptionCloseButton}" ToolTip="Schließen">
-                            <TextBlock Style="{StaticResource CaptionGlyph}" Text="&#xE8BB;"/>
+                        <Button x:Name="CloseBtn" Style="{StaticResource CaptionCloseButton}" AutomationProperties.Name="Schließen">
+                            <Path Data="{StaticResource IcoClose}" Style="{StaticResource CaptionIcon}"/>
                         </Button>
                     </StackPanel>
                 </StackPanel>
@@ -373,13 +378,13 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel Margin="0,10,0,0" HorizontalAlignment="Center">
-                    <Button x:Name="NavHomeBtn" Style="{StaticResource RailButton}" ToolTip="Start">
-                        <Path Data="M12 3.2 L3.4 10.4 V20.4 H9.6 V14.8 H14.4 V20.4 H20.6 V10.4 Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="20" Height="20" Stretch="Uniform"/>
+                    <Button x:Name="NavHomeBtn" Style="{StaticResource RailButton}" AutomationProperties.Name="Start">
+                        <Path Data="{StaticResource IcoHome}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="20" Height="20" Stretch="Uniform"/>
                     </Button>
-                    <Button x:Name="NavClipsBtn" Style="{StaticResource RailButton}" Tag="Active" Margin="0,6,0,0" ToolTip="Clips">
+                    <Button x:Name="NavClipsBtn" Style="{StaticResource RailButton}" Tag="Active" Margin="0,6,0,0" AutomationProperties.Name="Clips">
                         <Path Data="{StaticResource IcoVideo}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="20" Height="20" Stretch="Uniform"/>
                     </Button>
-                    <Button x:Name="NavFolderBtn" Style="{StaticResource RailButton}" Margin="0,6,0,0" ToolTip="Clip-Ordner öffnen">
+                    <Button x:Name="NavFolderBtn" Style="{StaticResource RailButton}" Margin="0,6,0,0" AutomationProperties.Name="Clip-Ordner öffnen">
                         <Path Data="{StaticResource IcoFolder}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="20" Height="20" Stretch="Uniform"/>
                     </Button>
                 </StackPanel>
@@ -392,13 +397,13 @@
                     </StackPanel>
                     <TextBlock x:Name="SidebarStatusDetailText" Text="" Visibility="Collapsed" FontSize="10" Foreground="#A3A3A3" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="58" Margin="3,4,3,0"/>
                     <TextBlock x:Name="HotkeyStatusText" Visibility="Collapsed" Text=""/>
-                    <Button x:Name="RetryCaptureBtn" Margin="4,8,4,0" Height="30" Padding="4,0" Background="#2A1718" Foreground="#FF8A8C" BorderBrush="#3D2224" BorderThickness="1" Cursor="Hand" Content="Starten" FontSize="10.5" Visibility="Collapsed" HorizontalAlignment="Center" ToolTip="Aufnahme erneut starten">
+                    <Button x:Name="RetryCaptureBtn" Margin="4,8,4,0" Height="30" Padding="4,0" Background="#2A1718" Foreground="#FF8A8C" BorderBrush="#3D2224" BorderThickness="1" Cursor="Hand" Content="Starten" FontSize="10.5" Visibility="Collapsed" HorizontalAlignment="Center" AutomationProperties.Name="Aufnahme erneut starten">
                         <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="8"/></Style></Button.Resources>
                     </Button>
-                    <Button x:Name="OpenOverlayBtn" Style="{StaticResource RailButton}" Margin="0,10,0,0" ToolTip="HUD-Overlay öffnen">
-                        <Path Data="{StaticResource IcoWindow}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="20" Height="20" Stretch="Uniform"/>
+                    <Button x:Name="OpenOverlayBtn" Style="{StaticResource RailButton}" Margin="0,10,0,0" AutomationProperties.Name="HUD-Overlay öffnen">
+                        <Path Data="{StaticResource IcoAppWindow}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="20" Height="20" Stretch="Uniform"/>
                     </Button>
-                    <Button x:Name="NavSettingsBtn" Style="{StaticResource RailButton}" Margin="0,6,0,0" ToolTip="Einstellungen">
+                    <Button x:Name="NavSettingsBtn" Style="{StaticResource RailButton}" Margin="0,6,0,0" AutomationProperties.Name="Einstellungen">
                         <Path Data="{StaticResource IcoSettings}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="20" Height="20" Stretch="Uniform"/>
                     </Button>
                 </StackPanel>
@@ -422,7 +427,7 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <Button x:Name="OpenFolderBtn" Grid.Column="0" Style="{StaticResource ToolbarButton}" ToolTip="Clip-Ordner öffnen" VerticalAlignment="Center">
+                        <Button x:Name="OpenFolderBtn" Grid.Column="0" Style="{StaticResource ToolbarButton}" AutomationProperties.Name="Clip-Ordner öffnen" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{StaticResource IcoFolder}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="16" Height="16" Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                 <TextBlock Text="Import" VerticalAlignment="Center"/>
@@ -445,7 +450,7 @@
                         <!-- underline search (Medal style) -->
                         <Grid Grid.Column="4" Width="196" Height="36" Margin="18,0,0,0" VerticalAlignment="Center">
                             <Border BorderBrush="#3A3A3B" BorderThickness="0,0,0,1" VerticalAlignment="Bottom" Height="1"/>
-                            <Path Data="M10.5 3.5a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM15.8 15.8 21 21" Stroke="#8A8A8A" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="15" Height="15" Stretch="Uniform" HorizontalAlignment="Left" Margin="2,0,0,0" VerticalAlignment="Center"/>
+                            <Path Data="{StaticResource IcoSearch}" Stroke="#8A8A8A" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="15" Height="15" Stretch="Uniform" HorizontalAlignment="Left" Margin="2,0,0,0" VerticalAlignment="Center"/>
                             <TextBlock x:Name="ClipSearchPlaceholder" Text="Suchen" Foreground="#7A7A7A" FontSize="13.5" Margin="26,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False" FontFamily="Inter, Inter Variable, Segoe UI Variable Text, Segoe UI"/>
                             <TextBox x:Name="ClipSearchBox" Height="36" Padding="26,0,8,0" Background="Transparent" BorderThickness="0" Foreground="#FFFFFF"
                                      CaretBrush="#FFFFFF" VerticalContentAlignment="Center" FontSize="13.5" FontFamily="Inter, Inter Variable, Segoe UI Variable Text, Segoe UI"/>
@@ -589,7 +594,7 @@
                         <Border Style="{StaticResource SettingsCard}">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">
-                                    <Path Data="{StaticResource IcoWindow}" Stroke="#FFFFFF" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeLineJoin="Round" Width="17" Height="17" Stretch="Uniform" Margin="0,0,11,0" VerticalAlignment="Center"/>
+                                    <Path Data="{StaticResource IcoAppWindow}" Stroke="#FFFFFF" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeLineJoin="Round" Width="17" Height="17" Stretch="Uniform" Margin="0,0,11,0" VerticalAlignment="Center"/>
                                     <TextBlock Text="Overlay, Theme &amp; Toast" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <Grid Margin="0,18,0,0">

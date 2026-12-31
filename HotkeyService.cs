@@ -14,6 +14,8 @@ public sealed class HotkeyService : IDisposable
 
     private const int WM_HOTKEY = 0x0312;
     private const uint MOD_NOREPEAT = 0x4000;
+    private const int ERROR_INVALID_PARAMETER = 87;
+    private const int ERROR_HOTKEY_ALREADY_REGISTERED = 1409;
     private static readonly IntPtr HWND_MESSAGE = new(-3);
 
     [DllImport("user32.dll", SetLastError = true)]
@@ -27,6 +29,8 @@ public sealed class HotkeyService : IDisposable
 
     public bool SaveHotkeyRegistered { get; private set; }
     public bool OverlayHotkeyRegistered { get; private set; }
+    public string SaveHotkeyError { get; private set; } = "";
+    public string OverlayHotkeyError { get; private set; } = "";
     public string LastStatus { get; private set; } = "";
 
     public HotkeyService()
@@ -60,24 +64,57 @@ public sealed class HotkeyService : IDisposable
         UnregisterHotKey(h, IdSave);
         UnregisterHotKey(h, IdOverlay);
 
-        SaveHotkeyRegistered = RegisterHotKey(h, IdSave, cfg.SaveHotkey.Mods | MOD_NOREPEAT, cfg.SaveHotkey.Vk);
-        if (!SaveHotkeyRegistered)
-            SaveHotkeyRegistered = RegisterHotKey(h, IdSave, cfg.SaveHotkey.Mods, cfg.SaveHotkey.Vk);
-
-        OverlayHotkeyRegistered = RegisterHotKey(h, IdOverlay, cfg.OverlayHotkey.Mods | MOD_NOREPEAT, cfg.OverlayHotkey.Vk);
-        if (!OverlayHotkeyRegistered)
-            OverlayHotkeyRegistered = RegisterHotKey(h, IdOverlay, cfg.OverlayHotkey.Mods, cfg.OverlayHotkey.Vk);
+        SaveHotkeyRegistered = TryRegister(h, IdSave, cfg.SaveHotkey, out int saveError);
+        OverlayHotkeyRegistered = TryRegister(h, IdOverlay, cfg.OverlayHotkey, out int overlayError);
+        SaveHotkeyError = SaveHotkeyRegistered ? "" : DescribeError(cfg.SaveHotkey, saveError);
+        OverlayHotkeyError = OverlayHotkeyRegistered ? "" : DescribeError(cfg.OverlayHotkey, overlayError);
 
         LastStatus = BuildStatus(cfg);
     }
 
+    private static bool TryRegister(IntPtr hWnd, int id, Hotkey hotkey, out int error)
+    {
+        error = ERROR_INVALID_PARAMETER;
+        if (hotkey.Vk == 0) return false;
+
+        if (RegisterHotKey(hWnd, id, hotkey.Mods | MOD_NOREPEAT, hotkey.Vk))
+        {
+            error = 0;
+            return true;
+        }
+
+        error = Marshal.GetLastWin32Error();
+        if (error == 0) error = ERROR_INVALID_PARAMETER;
+        if (RegisterHotKey(hWnd, id, hotkey.Mods, hotkey.Vk))
+        {
+            error = 0;
+            return true;
+        }
+
+        error = Marshal.GetLastWin32Error();
+        if (error == 0) error = ERROR_INVALID_PARAMETER;
+        return false;
+    }
+
+    private static string DescribeError(Hotkey hotkey, int error)
+    {
+        string reason = error switch
+        {
+            ERROR_HOTKEY_ALREADY_REGISTERED => "wird bereits von einer anderen Anwendung verwendet",
+            ERROR_INVALID_PARAMETER => "ist ungültig",
+            _ => $"konnte nicht registriert werden (Windows-Fehler {error})",
+        };
+        return $"{hotkey.Display} {reason}. Wähle in den Einstellungen eine andere Tastenkombination.";
+    }
+
     private string BuildStatus(Config cfg)
     {
-        string save = SaveHotkeyRegistered ? cfg.SaveHotkey.Display : $"{cfg.SaveHotkey.Display} (blockiert)";
-        string overlay = OverlayHotkeyRegistered ? cfg.OverlayHotkey.Display : $"{cfg.OverlayHotkey.Display} (blockiert)";
+        string save = SaveHotkeyRegistered ? cfg.SaveHotkey.Display : $"{cfg.SaveHotkey.Display} (nicht verfügbar)";
+        string overlay = OverlayHotkeyRegistered ? cfg.OverlayHotkey.Display : $"{cfg.OverlayHotkey.Display} (nicht verfügbar)";
         if (SaveHotkeyRegistered && OverlayHotkeyRegistered)
             return $"Hotkeys aktiv: Speichern {save} | Overlay {overlay}";
-        return $"Hotkey-Problem: Speichern {save} | Overlay {overlay}";
+        string issue = !SaveHotkeyRegistered ? SaveHotkeyError : OverlayHotkeyError;
+        return $"Hotkey-Problem: {issue}";
     }
 
     public void Dispose()

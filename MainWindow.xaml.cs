@@ -35,7 +35,7 @@ public partial class MainWindow : Window
         StateChanged += (_, _) =>
         {
             if (MaxIcon != null)
-                MaxIcon.Text = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
+                MaxIcon.Data = (Geometry)FindResource(WindowState == WindowState.Maximized ? "IcoRestore" : "IcoMaximize");
         };
 
         NavClipsBtn.Click += (_, _) => ShowTab("Clips");
@@ -52,10 +52,11 @@ public partial class MainWindow : Window
             ClipSearchBox.TextChanged += (_, _) =>
             {
                 _clipSearchText = ClipSearchBox.Text ?? "";
-                if (ClipSearchPlaceholder != null)
-                    ClipSearchPlaceholder.Visibility = string.IsNullOrEmpty(_clipSearchText) ? Visibility.Visible : Visibility.Collapsed;
+                UpdateClipSearchPlaceholder();
                 ApplyClipFilter();
             };
+            ClipSearchBox.GotKeyboardFocus += (_, _) => UpdateClipSearchPlaceholder();
+            ClipSearchBox.LostKeyboardFocus += (_, _) => UpdateClipSearchPlaceholder();
         }
 
         if (SidebarStatusDetailText != null)
@@ -96,12 +97,18 @@ public partial class MainWindow : Window
         SidebarStatusDot.MouseLeftButtonUp += (_, _) => OverlayRequested?.Invoke();
         SidebarStatusDot.Cursor = System.Windows.Input.Cursors.Hand;
         TitleAvatarBtn.Click += (_, _) => ShowTab("Settings");
-        TitleBellBtn.Click += (_, _) => UpdateCheckRequested?.Invoke();
+        TitleUpdateBtn.Click += (_, _) => UpdateCheckRequested?.Invoke();
         NavFolderBtn.Click += (_, _) => OpenFolder(_cfg.OutputFolder);
         TitleSearchBtn.Click += (_, _) =>
         {
             ShowTab("Clips");
-            ClipSearchBox?.Focus();
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (ClipSearchBox == null) return;
+                ClipSearchBox.Focus();
+                ClipSearchBox.CaretIndex = ClipSearchBox.Text.Length;
+                ClipSearchBox.ScrollToEnd();
+            }), System.Windows.Threading.DispatcherPriority.Background);
         };
         SortCombo.SelectionChanged += (_, _) =>
         {
@@ -144,7 +151,6 @@ public partial class MainWindow : Window
 
     public event Action? SettingsChanged;
     public event Action? HotkeyChanged;
-    public event Action? CenterHudRequested;
     public event Action? SaveRequested;
     public event Action? OverlayRequested;
     public event Action? GlassChanged;
@@ -178,6 +184,16 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(new Action(() => SettingsTab.ScrollToTop()),
                 System.Windows.Threading.DispatcherPriority.Loaded);
         }
+    }
+
+    private void UpdateClipSearchPlaceholder()
+    {
+        if (ClipSearchBox == null || ClipSearchPlaceholder == null) return;
+
+        ClipSearchPlaceholder.Visibility =
+            string.IsNullOrEmpty(ClipSearchBox.Text) && !ClipSearchBox.IsKeyboardFocusWithin
+                ? Visibility.Visible
+                : Visibility.Collapsed;
     }
 
     public void SetStatus(string s)
@@ -406,7 +422,7 @@ public partial class MainWindow : Window
         border.SetBinding(System.Windows.Controls.Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
         border.SetBinding(System.Windows.Controls.Border.BorderBrushProperty, new System.Windows.Data.Binding("BorderBrush") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
         border.SetBinding(System.Windows.Controls.Border.BorderThicknessProperty, new System.Windows.Data.Binding("BorderThickness") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
-        border.SetValue(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(999));
+        border.SetValue(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(8));
         border.SetValue(System.Windows.Controls.Border.PaddingProperty, new Thickness(16, 7, 16, 7));
         var presenter = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.ContentPresenter));
         presenter.SetValue(System.Windows.Controls.ContentPresenter.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Center);
@@ -532,8 +548,11 @@ public partial class MainWindow : Window
         };
         playBtn.Child = new System.Windows.Shapes.Path
         {
-            Data = Geometry.Parse("M9 6.5v11l9-5.5z"),
+            Data = (Geometry)FindResource("IcoPlay"),
             Fill = System.Windows.Media.Brushes.White,
+            Stroke = System.Windows.Media.Brushes.White,
+            StrokeThickness = 1.4,
+            StrokeLineJoin = PenLineJoin.Round,
             Width = 22,
             Height = 22,
             Stretch = Stretch.Uniform,
@@ -603,17 +622,7 @@ public partial class MainWindow : Window
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = System.Windows.VerticalAlignment.Center
         };
-        var renameBox = new System.Windows.Controls.TextBox
-        {
-            Text = titleText.Text,
-            Visibility = Visibility.Collapsed,
-            FontSize = 13,
-            FontWeight = FontWeights.SemiBold,
-            Height = 30,
-            VerticalContentAlignment = System.Windows.VerticalAlignment.Center
-        };
         titleGrid.Children.Add(titleText);
-        titleGrid.Children.Add(renameBox);
         body.Children.Add(titleGrid);
 
         // Meta line: [monitor] Lokal · 55,1 MB · Heute
@@ -695,13 +704,13 @@ public partial class MainWindow : Window
             Padding = new Thickness(10, 0, 10, 0),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
             VerticalAlignment = System.Windows.VerticalAlignment.Center,
-            ToolTip = "Für Discord exportieren (Datei in die Zwischenablage kopieren)",
             Cursor = System.Windows.Input.Cursors.Hand,
             Background = System.Windows.Media.Brushes.Transparent,
             Foreground = System.Windows.Media.Brushes.White,
             BorderThickness = new Thickness(0),
             FocusVisualStyle = null
         };
+        System.Windows.Automation.AutomationProperties.SetName(discordBtn, "Für Discord exportieren");
         // Flat Medal-style template (hover only), independent of resource lookup
         var discordTemplate = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button));
         var dBorder = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.Border));
@@ -753,19 +762,25 @@ public partial class MainWindow : Window
         menuBtn.VerticalAlignment = System.Windows.VerticalAlignment.Center;
         menuBtn.Content = new System.Windows.Shapes.Path
         {
-            Data = Geometry.Parse("M5 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm7 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm7 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"),
+            Data = (Geometry)FindResource("IcoEllipsis"),
             Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3)),
+            Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3)),
+            StrokeThickness = 1.2,
             Width = 17,
             Height = 17,
             Stretch = Stretch.Uniform
         };
-        var menu = BuildClipMenu(clip, gameName, titleText, renameBox);
-        menuBtn.Click += (_, e) =>
+        var menu = BuildClipMenu(clip, gameName, titleText);
+        void OpenMenu()
         {
             menu.PlacementTarget = menuBtn;
             menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
             menu.IsOpen = true;
+        }
+        menuBtn.Click += (_, e) =>
+        {
             e.Handled = true;
+            Dispatcher.BeginInvoke(new Action(OpenMenu), System.Windows.Threading.DispatcherPriority.Background);
         };
         System.Windows.Controls.Grid.SetColumn(menuBtn, 1);
         actionRow.Children.Add(menuBtn);
@@ -780,41 +795,6 @@ public partial class MainWindow : Window
             double w = card.ActualWidth;
             if (w > 0) preview.Height = Math.Max(120, w * 9.0 / 16.0);
         };
-
-        // ---------- Rename commit ----------
-        bool renameDone = false;
-        void CommitRename()
-        {
-            if (renameDone) return;
-            renameDone = true;
-            string v = renameBox.Text.Trim();
-            if (v.Length > 0 && !string.Equals(v, titleText.Text, StringComparison.Ordinal))
-            {
-                try
-                {
-                    var meta = ClipMetadata.TryReadForVideo(clip.FullName) ?? new ClipMetadata { Game = gameName };
-                    meta.Title = v;
-                    ClipMetadata.WriteForVideo(clip.FullName, meta);
-                }
-                catch { }
-            }
-            RefreshClips();
-        }
-        renameBox.KeyDown += (_, ke) =>
-        {
-            if (ke.Key == System.Windows.Input.Key.Enter)
-            {
-                ke.Handled = true;
-                CommitRename();
-            }
-            else if (ke.Key == System.Windows.Input.Key.Escape)
-            {
-                renameDone = true;
-                renameBox.Visibility = Visibility.Collapsed;
-                titleText.Visibility = Visibility.Visible;
-            }
-        };
-        renameBox.LostFocus += (_, _) => CommitRename();
 
         // ---------- Hover preview / scrub ----------
         BitmapSource? spriteSource = null;
@@ -866,7 +846,6 @@ public partial class MainWindow : Window
         // Click anywhere on the card opens the editor (buttons/textboxes handle their own input)
         card.MouseLeftButtonUp += (_, e) =>
         {
-            if (renameBox.Visibility == Visibility.Visible) return;
             if (e.OriginalSource is DependencyObject d && IsInteractiveAncestor(d)) return;
             OpenClipEditor(clip.FullName);
         };
@@ -996,7 +975,7 @@ public partial class MainWindow : Window
         return false;
     }
 
-    private static System.Windows.Controls.Button MakeCardIconButton(string? geometryKey, string tip)
+    private static System.Windows.Controls.Button MakeCardIconButton(string? geometryKey, string accessibleName)
     {
         var b = new System.Windows.Controls.Button
         {
@@ -1006,10 +985,10 @@ public partial class MainWindow : Window
             Background = System.Windows.Media.Brushes.Transparent,
             BorderThickness = new Thickness(0),
             Cursor = System.Windows.Input.Cursors.Hand,
-            ToolTip = tip,
             FocusVisualStyle = null,
             Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3))
         };
+        System.Windows.Automation.AutomationProperties.SetName(b, accessibleName);
         // Flat ghost template (hover only) - explicit so it works regardless of resource lookup
         var tmpl = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button));
         var bd = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.Border));
@@ -1046,16 +1025,77 @@ public partial class MainWindow : Window
         return b;
     }
 
-    private System.Windows.Controls.ContextMenu BuildClipMenu(
-        FileInfo clip, string gameName,
-        System.Windows.Controls.TextBlock titleText,
-        System.Windows.Controls.TextBox renameBox)
+    private static System.Windows.Controls.Button MakeMenuItemButton(string text, System.Windows.Media.Color fg)
     {
-        var menu = new System.Windows.Controls.ContextMenu();
-
-        var open = new System.Windows.Controls.MenuItem { Header = "Ordner öffnen" };
-        open.Click += (_, _) =>
+        var b = new System.Windows.Controls.Button
         {
+            Content = text,
+            Height = 36,
+            MinWidth = 176,
+            Padding = new Thickness(12, 0, 12, 0),
+            HorizontalContentAlignment = System.Windows.HorizontalAlignment.Left,
+            Background = System.Windows.Media.Brushes.Transparent,
+            Foreground = new SolidColorBrush(fg),
+            BorderThickness = new Thickness(0),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            FontSize = 13,
+            FontFamily = new System.Windows.Media.FontFamily("Inter, Inter Variable, Segoe UI Variable Text, Segoe UI"),
+            FocusVisualStyle = null
+        };
+        var tmpl = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button));
+        var bd = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.Border));
+        bd.Name = "Bd";
+        bd.SetBinding(System.Windows.Controls.Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
+        bd.SetValue(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(8));
+        bd.SetValue(System.Windows.Controls.Border.PaddingProperty, new Thickness(12, 0, 12, 0));
+        var cp2 = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.ContentPresenter));
+        cp2.SetValue(System.Windows.Controls.ContentPresenter.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Left);
+        cp2.SetValue(System.Windows.Controls.ContentPresenter.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center);
+        bd.AppendChild(cp2);
+        tmpl.VisualTree = bd;
+        var hov = new System.Windows.Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hov.Setters.Add(new System.Windows.Setter(System.Windows.Controls.Border.BackgroundProperty,
+            new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2C, 0x2C, 0x2E)), "Bd"));
+        tmpl.Triggers.Add(hov);
+        b.Template = tmpl;
+        return b;
+    }
+
+    private System.Windows.Controls.Primitives.Popup BuildClipMenu(
+        FileInfo clip, string gameName,
+        System.Windows.Controls.TextBlock titleText)
+    {
+        var panel = new System.Windows.Controls.StackPanel();
+        var host = new System.Windows.Controls.Border
+        {
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1F, 0x1F, 0x20)),
+            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x33, 0x33, 0x35)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(5),
+            Child = panel
+        };
+        host.Effect = new System.Windows.Media.Effects.DropShadowEffect
+        {
+            Color = System.Windows.Media.Colors.Black,
+            BlurRadius = 24,
+            ShadowDepth = 6,
+            Opacity = 0.55
+        };
+
+        var popup = new System.Windows.Controls.Primitives.Popup
+        {
+            AllowsTransparency = true,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+            StaysOpen = false,
+            Child = host
+        };
+
+        var white = System.Windows.Media.Color.FromRgb(0xF2, 0xF3, 0xF5);
+        var openBtn = MakeMenuItemButton("Ordner öffnen", white);
+        openBtn.Click += (_, _) =>
+        {
+            popup.IsOpen = false;
             try
             {
                 Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{clip.FullName}\"") { UseShellExecute = true });
@@ -1063,35 +1103,209 @@ public partial class MainWindow : Window
             catch { }
         };
 
-        var rename = new System.Windows.Controls.MenuItem { Header = "Umbenennen" };
-        rename.Click += (_, _) =>
+        var renameBtn = MakeMenuItemButton("Umbenennen", white);
+        renameBtn.Click += (_, _) =>
         {
-            renameBox.Text = titleText.Text;
-            titleText.Visibility = Visibility.Collapsed;
-            renameBox.Visibility = Visibility.Visible;
-            renameBox.Focus();
-            renameBox.SelectAll();
+            popup.IsOpen = false;
+            RenameClip(clip, gameName, titleText.Text);
         };
 
-        var delete = new System.Windows.Controls.MenuItem
+        var deleteBtn = MakeMenuItemButton("Löschen",
+            System.Windows.Media.Color.FromRgb(0xFF, 0x6B, 0x6D));
+        deleteBtn.Click += async (_, _) =>
         {
-            Header = "Löschen",
-            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0x6B, 0x6D))
+            popup.IsOpen = false;
+            await DeleteClipAsync(clip);
         };
-        delete.Click += async (_, _) => await DeleteClipAsync(clip);
 
-        menu.Items.Add(open);
-        menu.Items.Add(rename);
-        menu.Items.Add(delete);
-        return menu;
+        panel.Children.Add(openBtn);
+        panel.Children.Add(renameBtn);
+        panel.Children.Add(deleteBtn);
+        return popup;
+    }
+
+    private const string UiFont = "Inter, Inter Variable, Segoe UI Variable Text, Segoe UI";
+
+    private static System.Windows.Controls.Button MakeDialogButton(string text, System.Windows.Media.Color bg, System.Windows.Media.Color fg, System.Windows.Media.Color hoverBg)
+    {
+        var b = new System.Windows.Controls.Button
+        {
+            Content = text,
+            Height = 36,
+            MinWidth = 104,
+            Padding = new Thickness(16, 0, 16, 0),
+            Background = new SolidColorBrush(bg),
+            Foreground = new SolidColorBrush(fg),
+            BorderThickness = new Thickness(0),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+            FontFamily = new System.Windows.Media.FontFamily(UiFont),
+            FocusVisualStyle = null
+        };
+        var tmpl = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button));
+        var bd = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.Border));
+        bd.Name = "Bd";
+        bd.SetBinding(System.Windows.Controls.Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
+        bd.SetValue(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(8));
+        bd.SetValue(System.Windows.Controls.Border.PaddingProperty, new Thickness(16, 0, 16, 0));
+        var cp2 = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.ContentPresenter));
+        cp2.SetValue(System.Windows.Controls.ContentPresenter.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Center);
+        cp2.SetValue(System.Windows.Controls.ContentPresenter.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center);
+        bd.AppendChild(cp2);
+        tmpl.VisualTree = bd;
+        var hov = new System.Windows.Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hov.Setters.Add(new System.Windows.Setter(System.Windows.Controls.Border.BackgroundProperty, new SolidColorBrush(hoverBg), "Bd"));
+        tmpl.Triggers.Add(hov);
+        b.Template = tmpl;
+        return b;
+    }
+
+    private Window BuildDialog(string title, string message, string? inputInitial, string confirmText, bool danger, out System.Windows.Controls.TextBox? inputBox)
+    {
+        var dlg = new Window
+        {
+            Width = 430,
+            SizeToContent = SizeToContent.Height,
+            WindowStyle = WindowStyle.None,
+            AllowsTransparency = true,
+            Background = System.Windows.Media.Brushes.Transparent,
+            ShowInTaskbar = false,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = this
+        };
+
+        var root = new System.Windows.Controls.Border
+        {
+            CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x16, 0x16, 0x17)),
+            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x26, 0x26, 0x28)),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(22)
+        };
+        root.Effect = new System.Windows.Media.Effects.DropShadowEffect
+        {
+            Color = System.Windows.Media.Colors.Black,
+            BlurRadius = 28,
+            ShadowDepth = 8,
+            Opacity = 0.6
+        };
+
+        var stack = new System.Windows.Controls.StackPanel();
+        stack.Children.Add(new System.Windows.Controls.TextBlock
+        {
+            Text = title,
+            Foreground = System.Windows.Media.Brushes.White,
+            FontSize = 16,
+            FontWeight = FontWeights.SemiBold,
+            FontFamily = new System.Windows.Media.FontFamily(UiFont)
+        });
+        stack.Children.Add(new System.Windows.Controls.TextBlock
+        {
+            Text = message,
+            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3)),
+            FontSize = 13,
+            LineHeight = 19,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 9, 0, 0),
+            FontFamily = new System.Windows.Media.FontFamily(UiFont)
+        });
+
+        inputBox = null;
+        if (inputInitial != null)
+        {
+            inputBox = new System.Windows.Controls.TextBox
+            {
+                Text = inputInitial,
+                Height = 38,
+                Margin = new Thickness(0, 16, 0, 0),
+                Padding = new Thickness(11, 0, 11, 0),
+                VerticalContentAlignment = System.Windows.VerticalAlignment.Center,
+                Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0x00, 0x00)),
+                Foreground = System.Windows.Media.Brushes.White,
+                CaretBrush = System.Windows.Media.Brushes.White,
+                BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3D, 0x3D, 0x3F)),
+                BorderThickness = new Thickness(1),
+                FontSize = 14,
+                FontFamily = new System.Windows.Media.FontFamily(UiFont)
+            };
+            stack.Children.Add(inputBox);
+        }
+
+        var btnRow = new System.Windows.Controls.StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            Margin = new Thickness(0, 22, 0, 0)
+        };
+
+        var cancelBtn = MakeDialogButton("Abbrechen",
+            System.Windows.Media.Color.FromRgb(0x26, 0x26, 0x28),
+            System.Windows.Media.Color.FromRgb(0xE8, 0xE8, 0xE8),
+            System.Windows.Media.Color.FromRgb(0x32, 0x32, 0x34));
+        cancelBtn.Click += (_, _) => dlg.DialogResult = false;
+        cancelBtn.Margin = new Thickness(0, 0, 10, 0);
+
+        var confirmBtn = danger
+            ? MakeDialogButton(confirmText,
+                System.Windows.Media.Color.FromRgb(0xE9, 0x4F, 0x56),
+                System.Windows.Media.Color.FromRgb(0xFF, 0xFF, 0xFF),
+                System.Windows.Media.Color.FromRgb(0xF4, 0x5F, 0x66))
+            : MakeDialogButton(confirmText,
+                System.Windows.Media.Color.FromRgb(0xE4, 0xE4, 0xE7),
+                System.Windows.Media.Color.FromRgb(0x18, 0x18, 0x1B),
+                System.Windows.Media.Color.FromRgb(0xFA, 0xFA, 0xFA));
+        confirmBtn.Click += (_, _) => dlg.DialogResult = true;
+
+        btnRow.Children.Add(cancelBtn);
+        btnRow.Children.Add(confirmBtn);
+        stack.Children.Add(btnRow);
+
+        root.Child = stack;
+        dlg.Content = root;
+
+        var inputRef = inputBox;
+        dlg.KeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Escape) dlg.DialogResult = false;
+            else if (e.Key == System.Windows.Input.Key.Enter && inputRef != null) { e.Handled = true; dlg.DialogResult = true; }
+        };
+        dlg.SourceInitialized += (_, _) =>
+        {
+            if (inputRef != null) { inputRef.Focus(); inputRef.SelectAll(); }
+            else confirmBtn.Focus();
+        };
+        dlg.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.OriginalSource == root) dlg.DragMove();
+        };
+        return dlg;
+    }
+
+    private void RenameClip(FileInfo clip, string gameName, string currentTitle)
+    {
+        var dlg = BuildDialog("Clip umbenennen", "Gib dem Clip einen neuen Namen:", currentTitle, "Umbenennen", danger: false, out var input);
+        if (dlg.ShowDialog() != true) return;
+        string v = (input?.Text ?? "").Trim();
+        if (v.Length == 0 || string.Equals(v, currentTitle, StringComparison.Ordinal)) return;
+        try
+        {
+            var meta = ClipMetadata.TryReadForVideo(clip.FullName) ?? new ClipMetadata { Game = gameName };
+            meta.Title = v;
+            ClipMetadata.WriteForVideo(clip.FullName, meta);
+        }
+        catch { }
+        RefreshClips();
     }
 
     private async Task DeleteClipAsync(FileInfo clip)
     {
-        var result = System.Windows.MessageBox.Show(this,
-            $"„{clip.Name}“ wirklich löschen?\n\nDie Videodatei und die Clip-Metadaten werden entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
-            "Clip löschen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        if (result != MessageBoxResult.Yes) return;
+        string friendly = ClipTitle(clip, GameDetector.ResolveGameForClip(clip.FullName));
+        var dlg = BuildDialog("Clip löschen",
+            $"„{friendly}“ wirklich löschen?\n\nDie Videodatei und die Clip-Metadaten werden entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
+            null, "Löschen", danger: true, out _);
+        if (dlg.ShowDialog() != true) return;
 
         try
         {
@@ -1144,7 +1358,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(this, ex.Message, "OpenReplay", MessageBoxButton.OK, MessageBoxImage.Error);
+            _toast?.ShowError("Clip konnte nicht geöffnet werden", ex.Message, _cfg, force: true);
         }
     }
 

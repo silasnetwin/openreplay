@@ -32,23 +32,38 @@ public sealed class Recorder : IDisposable
     private const int WatchdogIntervalMs = 2000;
     private int _watchdogRunning; // 0/1 guard
 
-    public string SegmentDir { get; } = Path.Combine(Path.GetTempPath(), "OpenReplay", "segments");
+    private readonly string _ffmpegLogPath;
+    private readonly string _captureLogPath;
+    public string SegmentDir { get; }
     public string? ActiveEncoder { get; private set; }
     public bool IsRunning => _ffmpeg is { HasExited: false };
     public string LastStatus { get; private set; } = "";
+    public string LastSaveError { get; private set; } = "";
     public string LastError => _lastFfmpegError;
     public event Action<string>? StatusChanged;
+
+    public Recorder(string? segmentDirectory = null, string? ffmpegLogPath = null, string? captureLogPath = null)
+    {
+        SegmentDir = string.IsNullOrWhiteSpace(segmentDirectory)
+            ? Path.Combine(Path.GetTempPath(), "OpenReplay", "segments")
+            : Path.GetFullPath(segmentDirectory);
+        _ffmpegLogPath = string.IsNullOrWhiteSpace(ffmpegLogPath) ? FfmpegLogPath : Path.GetFullPath(ffmpegLogPath);
+        _captureLogPath = string.IsNullOrWhiteSpace(captureLogPath) ? CaptureLogPath : Path.GetFullPath(captureLogPath);
+    }
 
     public static string FfmpegPath => ResolveFfmpegPath();
     private static string FfmpegLogPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenReplay", "ffmpeg_last.log");
     private static string CaptureLogPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenReplay", "capture.log");
 
     public static void AppendCaptureLog(string message)
+        => AppendCaptureLog(CaptureLogPath, message);
+
+    private static void AppendCaptureLog(string path, string message)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(CaptureLogPath)!);
-            File.AppendAllText(CaptureLogPath,
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.AppendAllText(path,
                 $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
         }
         catch { }
@@ -92,7 +107,7 @@ public sealed class Recorder : IDisposable
         try
         {
             if (s != null && (s.Contains("failed", StringComparison.OrdinalIgnoreCase) || s.Contains("Error", StringComparison.OrdinalIgnoreCase)))
-                AppendCaptureLog("STATUS: " + s);
+                AppendCaptureLog(_captureLogPath, "STATUS: " + s);
         }
         catch { }
     }
@@ -143,7 +158,7 @@ public sealed class Recorder : IDisposable
             string ffmpegHint = File.Exists(FfmpegPath) ? "" : " (ffmpeg.exe not found)";
             string reason = TrimStatus(!string.IsNullOrWhiteSpace(_lastFfmpegError) ? _lastFfmpegError : "unknown error");
             string msg = $"Capture failed{ffmpegHint}: {reason}";
-            AppendCaptureLog("START FAILED: " + msg);
+            AppendCaptureLog(_captureLogPath, "START FAILED: " + msg);
             Status(msg);
             return;
         }
@@ -154,7 +169,7 @@ public sealed class Recorder : IDisposable
         EnsureWatchdog(cfg);
         string target2 = CaptureTargetLabel(cfg);
         string ok = $"● BUFFERING · {cfg.Fps} FPS · {ActiveEncoder} · {cfg.BitrateMbps} Mbps · {target2}";
-        AppendCaptureLog("START OK: " + ok);
+        AppendCaptureLog(_captureLogPath, "START OK: " + ok);
         Status(ok);
     }
 
@@ -262,7 +277,7 @@ public sealed class Recorder : IDisposable
                 // Preserve the audio-device error (stderr drain may not produce a better one).
                 if (string.IsNullOrWhiteSpace(_lastFfmpegError))
                     _lastFfmpegError = "Audio device unavailable";
-                AppendCaptureLog("StartLoopback failed: " + _lastFfmpegError);
+                AppendCaptureLog(_captureLogPath, "StartLoopback failed: " + _lastFfmpegError);
                 return false;
             }
         }
@@ -528,18 +543,39 @@ public sealed class Recorder : IDisposable
     /// <summary>Concat the newest ring segments (stream copy) into OutputFolder. Returns final path or null.</summary>
     public async Task<string?> SaveClipAsync(Config cfg)
     {
-        if (!IsRunning || !Directory.Exists(SegmentDir)) return null;
+        LastSaveError = "";
+        if (!IsRunning)
+        {
+            LastSaveError = "Der Aufnahme-Buffer läuft gerade nicht.";
+            return null;
+        }
+        if (!Directory.Exists(SegmentDir))
+        {
+            LastSaveError = "Der Aufnahme-Buffer enthält noch keine fertigen Clips.";
+            return null;
+        }
+
         var files = Directory.EnumerateFiles(SegmentDir, "*.mp4")
             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
-        // Exclude the segment currently being written (newest, still open).
-        if (files.Count > 1) files.RemoveAt(files.Count - 1);
-        int needed = (int)Math.Ceiling(cfg.BufferSeconds / (double)SegmentSeconds) + 1;
+        // Exclude the segment currently being written (newest, still open), even
+        // when it is the only file; an unfinished MP4 cannot be concatenated.
+        if (files.Count > 0) files.RemoveAt(files.Count - 1);
+        // The newest segment is still being written and was removed above.
+        // Do not add another segment here: that makes a full replay exceed the
+        // configured buffer by one complete segment.
+        int needed = Math.Max(1, (int)Math.Ceiling(cfg.BufferSeconds / (double)SegmentSeconds));
         files = files.TakeLast(Math.Max(1, Math.Min(needed, files.Count))).ToList();
-        if (files.Count == 0) return null;
+        if (files.Count == 0)
+        {
+            LastSaveError = "Es gibt noch keine fertigen Videosegmente. Warte kurz und versuche es erneut.";
+            return null;
+        }
 
         Directory.CreateDirectory(cfg.OutputFolder);
-        string name = "OpenReplay_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".mp4";
-        string finalPath = Path.Combine(cfg.OutputFolder, name);
+        string timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss_fff");
+        string finalPath = Path.Combine(cfg.OutputFolder, $"OpenReplay_{timestamp}.mp4");
+        for (int suffix = 1; File.Exists(finalPath); suffix++)
+            finalPath = Path.Combine(cfg.OutputFolder, $"OpenReplay_{timestamp}_{suffix}.mp4");
         string tmpPath = finalPath + ".tmp.mp4";
         string listPath = Path.Combine(SegmentDir, "concat.txt");
         File.WriteAllLines(listPath, files.Select(f => $"file '{f.Replace("'", "'\\''")}'"));
@@ -547,10 +583,22 @@ public sealed class Recorder : IDisposable
         var psi = new ProcessStartInfo(FfmpegPath)
         { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
         foreach (var a in new[] { "-y", "-f", "concat", "-safe", "0", "-i", listPath, "-c", "copy", tmpPath }) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
+        using var p = Process.Start(psi) ?? throw new InvalidOperationException("FFmpeg konnte nicht gestartet werden.");
+        Task<string> stderrTask = p.StandardError.ReadToEndAsync();
         await p.WaitForExitAsync();
-        if (p.ExitCode != 0 || !File.Exists(tmpPath)) return null;
-        File.Move(tmpPath, finalPath, overwrite: true);
+        string stderr = await stderrTask;
+        if (p.ExitCode != 0 || !File.Exists(tmpPath))
+        {
+            string errorLine = stderr
+                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .LastOrDefault()?.Trim() ?? "";
+            LastSaveError = string.IsNullOrWhiteSpace(errorLine)
+                ? "FFmpeg konnte den Clip nicht zusammensetzen."
+                : errorLine;
+            TryDelete(tmpPath);
+            return null;
+        }
+        File.Move(tmpPath, finalPath);
         return finalPath;
     }
 
@@ -663,12 +711,12 @@ public sealed class Recorder : IDisposable
 
     private static void TryDelete(string f) { try { File.Delete(f); } catch { } }
 
-    private static void WriteFfmpegLog(string text)
+    private void WriteFfmpegLog(string text)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FfmpegLogPath)!);
-            File.WriteAllText(FfmpegLogPath, text);
+            Directory.CreateDirectory(Path.GetDirectoryName(_ffmpegLogPath)!);
+            File.WriteAllText(_ffmpegLogPath, text);
         }
         catch { }
     }
@@ -731,9 +779,9 @@ public sealed class Recorder : IDisposable
                         if (DateTime.Now - _lastRestartAttempt > TimeSpan.FromSeconds(5))
                         {
                             _lastRestartAttempt = DateTime.Now;
-                            AppendCaptureLog("WATCHDOG: ffmpeg exited, restarting capture");
+                            AppendCaptureLog(_captureLogPath, "WATCHDOG: ffmpeg exited, restarting capture");
                             Status("Capture stopped - restarting...");
-                            try { await StartAsync(cfg).ConfigureAwait(false); } catch (Exception ex) { AppendCaptureLog("WATCHDOG restart failed: " + ex.Message); }
+                            try { await StartAsync(cfg).ConfigureAwait(false); } catch (Exception ex) { AppendCaptureLog(_captureLogPath, "WATCHDOG restart failed: " + ex.Message); }
                             // continue loop; EnsureWatchdog() inside StartAsync is a no-op while this loop owns the guard
                         }
                     }

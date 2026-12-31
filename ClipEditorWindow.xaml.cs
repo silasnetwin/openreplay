@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -16,12 +17,10 @@ public partial class ClipEditorWindow : Window
     private readonly string _inputPath;
     private readonly string _outputFolder;
     private readonly DispatcherTimer _timer;
-    private bool _isDraggingPosition;
     private bool _isPlaying;
     private double _durationSec = 1;
     private double _startSec;
     private double _endSec;
-    private bool _updating;
 
     public event Action<string>? ClipSaved; // path
     private readonly ToastWindow? _toast;
@@ -48,25 +47,39 @@ public partial class ClipEditorWindow : Window
 
         PlayPauseBtn.Click += (_, _) => TogglePlayPause();
         Player.Volume = VolumeSlider.Value;
-        VolumeSlider.ValueChanged += (_, _) => { Player.Volume = VolumeSlider.Value; UpdateMuteIcon(); };
+        VolumeSlider.Tag = VolumeSlider.Value;
+        UpdateMuteIcon();
+        VolumeSlider.ValueChanged += (_, _) =>
+        {
+            Player.Volume = VolumeSlider.Value;
+            if (VolumeSlider.Value > 0.001) VolumeSlider.Tag = VolumeSlider.Value;
+            UpdateMuteIcon();
+        };
         MuteBtn.Click += (_, _) =>
         {
             if (Player.Volume > 0.001) { VolumeSlider.Tag = VolumeSlider.Value; VolumeSlider.Value = 0; }
             else { VolumeSlider.Value = VolumeSlider.Tag is double d && d > 0.01 ? d : 0.8; }
         };
         RangeCanvas.MouseLeftButtonDown += RangeCanvas_MouseLeftButtonDown;
-        PositionSlider.PreviewMouseDown += (_, _) => _isDraggingPosition = true;
-        PositionSlider.PreviewMouseUp += (_, _) => { _isDraggingPosition = false; SeekTo(PositionSlider.Value); };
-        PositionSlider.ValueChanged += (_, _) => { if (_isDraggingPosition) TimeText.Text = $"{Fmt(PositionSlider.Value)} / {Fmt(_durationSec)}"; };
+        ResetRangeBtn.Click += (_, _) =>
+        {
+            _startSec = 0;
+            _endSec = _durationSec;
+            SyncTrimUi();
+        };
 
         SetStartBtn.Click += (_, _) => { _startSec = Clamp(Player.Position.TotalSeconds, 0, _endSec - 0.05); SyncTrimUi(); };
         SetEndBtn.Click += (_, _) => { _endSec = Clamp(Player.Position.TotalSeconds, _startSec + 0.05, _durationSec); SyncTrimUi(); };
 
         StartBox.LostFocus += (_, _) => ApplyTextBoxes();
         EndBox.LostFocus += (_, _) => ApplyTextBoxes();
+        StartBox.PreviewKeyDown += TrimTextBox_PreviewKeyDown;
+        EndBox.PreviewKeyDown += TrimTextBox_PreviewKeyDown;
 
         StartThumb.DragDelta += StartThumb_DragDelta;
         EndThumb.DragDelta += EndThumb_DragDelta;
+        StartThumb.PreviewKeyDown += TrimThumb_PreviewKeyDown;
+        EndThumb.PreviewKeyDown += TrimThumb_PreviewKeyDown;
         RangeCanvas.SizeChanged += (_, _) => SyncTrimUi();
 
         TrimCopyBtn.Click += async (_, _) => await DoTrimCopyAsync(replaceOriginal: false);
@@ -76,8 +89,19 @@ public partial class ClipEditorWindow : Window
 
         PreviewKeyDown += ClipEditorWindow_PreviewKeyDown;
 
+        Closing += (_, _) => StopPlayback();
+        Closed += (_, _) => StopPlayback();
+
         LoadFilmstrip();
         LoadVideo();
+    }
+
+    private void StopPlayback()
+    {
+        try { _timer?.Stop(); } catch { }
+        try { Player.Stop(); } catch { }
+        try { Player.Source = null; } catch { }
+        _isPlaying = false;
     }
 
     private void ClipEditorWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -86,10 +110,32 @@ public partial class ClipEditorWindow : Window
         {
             TogglePlayPause();
             e.Handled = true;
+            return;
+        }
+
+        if ((e.Key == Key.Left || e.Key == Key.Right) &&
+            !IsTextBoxFocused() && !VolumeSlider.IsKeyboardFocusWithin &&
+            !StartThumb.IsKeyboardFocusWithin && !EndThumb.IsKeyboardFocusWithin)
+        {
+            double step = (Keyboard.Modifiers & ModifierKeys.Control) != 0 ? 10
+                : (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? 1
+                : 5;
+            double direction = e.Key == Key.Right ? 1 : -1;
+            SeekTo(Player.Position.TotalSeconds + direction * step);
+            e.Handled = true;
         }
     }
 
     private bool IsTextBoxFocused() => System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.TextBox;
+
+    private void TrimTextBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        ApplyTextBoxes();
+        if (sender == StartBox) StartThumb.Focus();
+        else EndThumb.Focus();
+        e.Handled = true;
+    }
 
     private void LoadVideo()
     {
@@ -133,8 +179,6 @@ public partial class ClipEditorWindow : Window
         if (_durationSec <= 0.1) _durationSec = 30;
         _startSec = 0;
         _endSec = _durationSec;
-        PositionSlider.Minimum = 0;
-        PositionSlider.Maximum = _durationSec;
         SyncTrimUi();
         SyncPositionFromPlayer();
     }
@@ -166,12 +210,10 @@ public partial class ClipEditorWindow : Window
 
     private void SyncPositionFromPlayer()
     {
-        if (_isDraggingPosition) return;
         double pos = Player.Position.TotalSeconds;
-        _updating = true;
-        PositionSlider.Value = Clamp(pos, 0, _durationSec);
-        _updating = false;
-        TimeText.Text = $"{Fmt(pos)} / {Fmt(_durationSec)}";
+        CurrentTimeText.Text = Fmt(pos);
+        DurationText.Text = Fmt(_durationSec);
+        SyncPlayheadPosition(pos);
 
         // Keep playback inside selected range for preview convenience.
         if (_isPlaying && pos > _endSec)
@@ -182,19 +224,20 @@ public partial class ClipEditorWindow : Window
 
     private void SyncTrimUi()
     {
-        if (_updating) return;
-        _updating = true;
         _startSec = Clamp(_startSec, 0, Math.Max(0, _durationSec - 0.05));
         _endSec = Clamp(_endSec, _startSec + 0.05, _durationSec);
         StartBox.Text = _startSec.ToString("0.0", CultureInfo.InvariantCulture);
         EndBox.Text = _endSec.ToString("0.0", CultureInfo.InvariantCulture);
-        SelectionText.Text = $"Auswahl: {Fmt(_endSec - _startSec)} ({_startSec:0.0}s – {_endSec:0.0}s)";
+        SelectionText.Text = $"Auswahl: {Fmt(_startSec)}–{Fmt(_endSec)} · {Fmt(_endSec - _startSec)}";
+        UpdateTimelineRuler();
 
         double w = Math.Max(0, RangeCanvas.ActualWidth);
         double x1 = (_durationSec > 0 ? _startSec / _durationSec : 0) * w;
         double x2 = (_durationSec > 0 ? _endSec / _durationSec : 1) * w;
-        Canvas.SetLeft(StartThumb, Math.Max(0, x1 - 5));
-        Canvas.SetLeft(EndThumb, Math.Max(0, x2 - 5));
+        Canvas.SetTop(StartThumb, 0);
+        Canvas.SetTop(EndThumb, 0);
+        Canvas.SetLeft(StartThumb, Clamp(x1 - StartThumb.Width / 2, 0, Math.Max(0, w - StartThumb.Width)));
+        Canvas.SetLeft(EndThumb, Clamp(x2 - EndThumb.Width / 2, 0, Math.Max(0, w - EndThumb.Width)));
         Canvas.SetLeft(RangeHighlight, x1);
         RangeHighlight.Width = Math.Max(0, x2 - x1);
 
@@ -202,13 +245,23 @@ public partial class ClipEditorWindow : Window
         Canvas.SetLeft(LeftDim, 0);
         RightDim.Width = Math.Max(0, w - x2);
         Canvas.SetLeft(RightDim, x2);
-        _updating = false;
+        SyncPlayheadPosition(Player.Position.TotalSeconds);
+    }
+
+    private void UpdateTimelineRuler()
+    {
+        double duration = Math.Max(0, _durationSec);
+        Tick0.Text = Fmt(0);
+        Tick1.Text = Fmt(duration * 0.25);
+        Tick2.Text = Fmt(duration * 0.5);
+        Tick3.Text = Fmt(duration * 0.75);
+        Tick4.Text = Fmt(duration);
     }
 
     private void StartThumb_DragDelta(object sender, DragDeltaEventArgs e)
     {
         double w = Math.Max(1, RangeCanvas.ActualWidth);
-        double x = Canvas.GetLeft(StartThumb) + 5 + e.HorizontalChange;
+        double x = Canvas.GetLeft(StartThumb) + StartThumb.Width / 2 + e.HorizontalChange;
         _startSec = Clamp((x / w) * _durationSec, 0, _endSec - 0.05);
         SyncTrimUi();
         SeekTo(_startSec);
@@ -217,10 +270,44 @@ public partial class ClipEditorWindow : Window
     private void EndThumb_DragDelta(object sender, DragDeltaEventArgs e)
     {
         double w = Math.Max(1, RangeCanvas.ActualWidth);
-        double x = Canvas.GetLeft(EndThumb) + 5 + e.HorizontalChange;
+        double x = Canvas.GetLeft(EndThumb) + EndThumb.Width / 2 + e.HorizontalChange;
         _endSec = Clamp((x / w) * _durationSec, _startSec + 0.05, _durationSec);
         SyncTrimUi();
         SeekTo(_endSec);
+    }
+
+    private void TrimThumb_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Left or Key.Right)) return;
+
+        double step = (Keyboard.Modifiers & ModifierKeys.Control) != 0 ? 10
+            : (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? 1
+            : 5;
+        double delta = e.Key == Key.Right ? step : -step;
+
+        if (sender == StartThumb)
+        {
+            _startSec = Clamp(_startSec + delta, 0, _endSec - 0.05);
+            SyncTrimUi();
+            SeekTo(_startSec);
+        }
+        else
+        {
+            _endSec = Clamp(_endSec + delta, _startSec + 0.05, _durationSec);
+            SyncTrimUi();
+            SeekTo(_endSec);
+        }
+        e.Handled = true;
+    }
+
+    private void SyncPlayheadPosition(double positionSec)
+    {
+        double w = RangeCanvas.ActualWidth;
+        if (w <= 0) return;
+
+        double x = (_durationSec > 0 ? Clamp(positionSec / _durationSec, 0, 1) : 0) * w;
+        Canvas.SetLeft(PlayheadLine,
+            Clamp(x - PlayheadLine.Width / 2, 0, Math.Max(0, w - PlayheadLine.Width)));
     }
 
     private void ApplyTextBoxes()
@@ -236,6 +323,7 @@ public partial class ClipEditorWindow : Window
     private async Task DoTrimCopyAsync(bool replaceOriginal)
     {
         ApplyTextBoxes();
+        if (replaceOriginal && !ConfirmReplaceOriginal()) return;
         SetBusy(true, "Trimme Clip (ohne Neukodieren)...");
 
         try
@@ -243,10 +331,12 @@ public partial class ClipEditorWindow : Window
             string dir = _outputFolder;
             Directory.CreateDirectory(dir);
             string baseName = Path.GetFileNameWithoutExtension(_inputPath);
+            double startSec = _startSec;
+            double endSec = _endSec;
             if (replaceOriginal)
             {
                 string tempOut = Path.Combine(dir, baseName + ".trim.tmp.mp4");
-                var outPath = await Task.Run(() => ClipExportService.TrimCopyAsync(_inputPath, _startSec, _endSec, tempOut));
+                var outPath = await Task.Run(() => ClipExportService.TrimCopyAsync(_inputPath, startSec, endSec, tempOut));
                 if (outPath == null) { StatusText.Text = "Trim fehlgeschlagen."; return; }
 
                 // Release file lock from player before replace.
@@ -271,9 +361,9 @@ public partial class ClipEditorWindow : Window
             {
                 string outName = $"{baseName}_trim_{DateTime.Now:HHmmss}.mp4";
                 string outPath = Path.Combine(dir, outName);
-                var result = await Task.Run(() => ClipExportService.TrimCopyAsync(_inputPath, _startSec, _endSec, outPath));
-                try { var meta = ClipMetadata.TryReadForVideo(_inputPath) ?? new ClipMetadata { Game = GameDetector.ResolveGameForClip(_inputPath), CreatedAt = DateTime.Now }; ClipMetadata.WriteForVideo(result, meta); } catch { }
+                var result = await Task.Run(() => ClipExportService.TrimCopyAsync(_inputPath, startSec, endSec, outPath));
                 if (result == null) { StatusText.Text = "Trim fehlgeschlagen."; return; }
+                try { var meta = ClipMetadata.TryReadForVideo(_inputPath) ?? new ClipMetadata { Game = GameDetector.ResolveGameForClip(_inputPath), CreatedAt = DateTime.Now }; ClipMetadata.WriteForVideo(result, meta); } catch { }
                 await Task.Run(() => ThumbnailService.EnsureThumbnailsAsync(result));
                 ClipSaved?.Invoke(result);
                 StatusText.Text = $"Gespeichert: {Path.GetFileName(result)}";
@@ -290,6 +380,91 @@ public partial class ClipEditorWindow : Window
         }
     }
 
+    private bool ConfirmReplaceOriginal()
+    {
+        var dlg = new Window
+        {
+            Width = 430,
+            SizeToContent = SizeToContent.Height,
+            WindowStyle = WindowStyle.None,
+            AllowsTransparency = true,
+            Background = System.Windows.Media.Brushes.Transparent,
+            ShowInTaskbar = false,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = this
+        };
+
+        var root = new Border
+        {
+            CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x16, 0x16, 0x17)),
+            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x33, 0x33, 0x35)),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(22)
+        };
+
+        var content = new StackPanel();
+        content.Children.Add(new TextBlock
+        {
+            Text = "Original ersetzen?",
+            Foreground = System.Windows.Media.Brushes.White,
+            FontSize = 16,
+            FontWeight = FontWeights.SemiBold,
+            FontFamily = new System.Windows.Media.FontFamily("Inter, Inter Variable, Segoe UI Variable Display, Segoe UI")
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = "Der ausgewählte Schnittbereich ersetzt die Originaldatei. Diese Aktion lässt sich nicht rückgängig machen.",
+            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3)),
+            FontSize = 13,
+            LineHeight = 19,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 9, 0, 0),
+            FontFamily = new System.Windows.Media.FontFamily("Inter, Inter Variable, Segoe UI Variable Text, Segoe UI")
+        });
+
+        var buttons = new StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            Margin = new Thickness(0, 22, 0, 0)
+        };
+        var cancel = new System.Windows.Controls.Button
+        {
+            Content = "Abbrechen",
+            Height = 36,
+            MinWidth = 104,
+            Margin = new Thickness(0, 0, 10, 0),
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x26, 0x26, 0x28)),
+            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE8, 0xE8, 0xE8)),
+            IsCancel = true
+        };
+        cancel.Click += (_, _) => dlg.DialogResult = false;
+        var confirm = new System.Windows.Controls.Button
+        {
+            Content = "Original ersetzen",
+            Height = 36,
+            MinWidth = 132,
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE9, 0x4F, 0x56)),
+            Foreground = System.Windows.Media.Brushes.White,
+            IsDefault = true
+        };
+        confirm.Click += (_, _) => dlg.DialogResult = true;
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(confirm);
+        content.Children.Add(buttons);
+        root.Child = content;
+        dlg.Content = root;
+        dlg.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape) dlg.DialogResult = false;
+            else if (e.Key == Key.Enter) dlg.DialogResult = true;
+        };
+
+        return dlg.ShowDialog() == true;
+    }
+
     private async Task DoDiscordExportAsync(int targetMb)
     {
         ApplyTextBoxes();
@@ -302,8 +477,10 @@ public partial class ClipEditorWindow : Window
             string baseName = Path.GetFileNameWithoutExtension(_inputPath);
             string outName = $"{baseName}_discord_{targetMb}mb_{DateTime.Now:HHmmss}.mp4";
             string outPath = Path.Combine(dir, outName);
+            double startSec = _startSec;
+            double endSec = _endSec;
 
-            var result = await Task.Run(() => ClipExportService.ExportForDiscordAsync(_inputPath, _startSec, _endSec, targetMb, outPath));
+            var result = await Task.Run(() => ClipExportService.ExportForDiscordAsync(_inputPath, startSec, endSec, targetMb, outPath));
             if (result == null)
             {
                 StatusText.Text = "Discord-Export fehlgeschlagen.";
@@ -366,21 +543,22 @@ public partial class ClipEditorWindow : Window
 
     private void SetPlayIcon(bool playing)
     {
-        // Play: triangle, Pause: two bars
-        PlayPauseIcon.Data = Geometry.Parse(playing
-            ? "M 2,1 H 5 V 13 H 2 Z M 9,1 H 12 V 13 H 9 Z"
-            : "M 2,1 L 13,7 L 2,13 Z");
+        PlayPauseIcon.Data = (Geometry)FindResource(playing ? "IcoPause" : "IcoPlay");
         PlayPauseIcon.Fill = System.Windows.Media.Brushes.White;
+        string action = playing ? "Wiedergabe pausieren" : "Wiedergabe starten";
+        AutomationProperties.SetName(PlayPauseBtn, action);
     }
 
     private void UpdateMuteIcon()
     {
         bool muted = Player.Volume <= 0.001;
-        MuteIcon.Data = Geometry.Parse(muted
-            ? "M 1,5 H 4 L 8,2 V 12 L 4,9 H 1 Z M 10,4 L 14,10 M 14,4 L 10,10"
-            : "M 1,5 H 4 L 8,2 V 12 L 4,9 H 1 Z M 10,5 C 12,7 12,7 10,9 M 12.5,3.5 C 15,7 15,7 12.5,10.5");
-        MuteIcon.Fill = muted ? System.Windows.Media.Brushes.Transparent : System.Windows.Media.Brushes.White;
+        MuteIcon.Data = (Geometry)FindResource(muted ? "IcoVolumeOff" : "IcoVolume");
+        MuteIcon.Fill = System.Windows.Media.Brushes.Transparent;
         MuteIcon.Stroke = System.Windows.Media.Brushes.White;
+        string action = muted ? "Ton einschalten" : "Ton stummschalten";
+        MuteLabelText.Text = action;
+        AutomationProperties.SetName(MuteBtn, action);
+        VolumeValueText.Text = $"{Math.Round(VolumeSlider.Value * 100):0}%";
     }
 
     private void RangeCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -408,6 +586,13 @@ public partial class ClipEditorWindow : Window
         ReplaceBtn.IsEnabled = !busy;
         Discord10Btn.IsEnabled = !busy;
         Discord25Btn.IsEnabled = !busy;
+        StartThumb.IsEnabled = !busy;
+        EndThumb.IsEnabled = !busy;
+        StartBox.IsEnabled = !busy;
+        EndBox.IsEnabled = !busy;
+        SetStartBtn.IsEnabled = !busy;
+        SetEndBtn.IsEnabled = !busy;
+        ResetRangeBtn.IsEnabled = !busy;
         if (status != null) StatusText.Text = status;
         System.Windows.Input.Mouse.OverrideCursor = busy ? System.Windows.Input.Cursors.Wait : null;
     }
@@ -418,8 +603,9 @@ public partial class ClipEditorWindow : Window
     {
         if (sec < 0) sec = 0;
         var ts = TimeSpan.FromSeconds(sec);
-        if (ts.TotalHours >= 1) return $"{(int)ts.TotalHours}:{ts.Minutes:00}:{ts.Seconds:00}";
-        return $"{(int)ts.TotalMinutes:00}:{ts.Seconds:00}";
+        int tenths = ts.Milliseconds / 100;
+        if (ts.TotalHours >= 1) return $"{(int)ts.TotalHours}:{ts.Minutes:00}:{ts.Seconds:00}.{tenths}";
+        return $"{(int)ts.TotalMinutes:00}:{ts.Seconds:00}.{tenths}";
     }
 }
 

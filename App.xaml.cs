@@ -10,6 +10,7 @@ namespace OpenReplay;
 public partial class App : System.Windows.Application
 {
     private Config _cfg = new();
+    private Mutex? _singleInstanceMutex;
     private Recorder? _recorder;
     private HotkeyService? _hotkeys;
     private MainWindow? _main;
@@ -109,10 +110,14 @@ public partial class App : System.Windows.Application
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         DispatcherUnhandledException += (_, ex) => { Log(ex.Exception); ex.Handled = true; };
 
-        if (!Mutex.TryOpenExisting("OpenReplaySingleInstance", out var m))
-            m = new Mutex(true, "OpenReplaySingleInstance");
-        else { Shutdown(); return; }
-        GC.KeepAlive(m);
+        _singleInstanceMutex = new Mutex(true, "OpenReplaySingleInstance", out bool createdNew);
+        if (!createdNew)
+        {
+            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex = null;
+            Shutdown();
+            return;
+        }
 
         _cfg = Config.Load();
         _main = new MainWindow(_cfg);
@@ -143,8 +148,6 @@ public partial class App : System.Windows.Application
         _overlay.SaveRequested += () => _ = SaveClipFlow();
         _overlay.RetryRequested += () => _ = StartBufferFromToastAsync();
         _overlay.OpenSettingsRequested += () => Dispatcher.Invoke(() => _main?.ShowSettingsTab());
-        _main.CenterHudRequested += () => Dispatcher.Invoke(() => _overlay?.CenterHud());
-
         _hotkeys = new HotkeyService();
         _hotkeys.Pressed += id =>
         {
@@ -152,7 +155,7 @@ public partial class App : System.Windows.Application
             else if (id == HotkeyService.IdOverlay) Dispatcher.Invoke(ToggleOverlay);
         };
         _hotkeys.RegisterAll(_cfg);
-        _main.SetHotkeyStatus(_hotkeys.LastStatus);
+        NotifyHotkeyStatus();
 
         SetupTray();
         _recorder = new Recorder();
@@ -246,8 +249,19 @@ public partial class App : System.Windows.Application
         _main?.SyncFromConfig();
         _overlay?.SyncFromConfig(_cfg);
         _hotkeys?.RegisterAll(_cfg);
-        if (_hotkeys != null) _main?.SetHotkeyStatus(_hotkeys.LastStatus);
+        NotifyHotkeyStatus();
         if (restart && !_paused) await RestartRecorder();
+    }
+
+    private void NotifyHotkeyStatus()
+    {
+        if (_hotkeys == null) return;
+        _main?.SetHotkeyStatus(_hotkeys.LastStatus);
+
+        if (!_hotkeys.SaveHotkeyRegistered)
+            _toast?.ShowError("Save-Hotkey nicht verfügbar", _hotkeys.SaveHotkeyError, _cfg, force: true, durationMs: 8000);
+        else if (!_hotkeys.OverlayHotkeyRegistered)
+            _toast?.ShowError("Overlay-Hotkey nicht verfügbar", _hotkeys.OverlayHotkeyError, _cfg, force: true, durationMs: 8000);
     }
 
     private async Task RestartRecorder()
@@ -343,8 +357,8 @@ public partial class App : System.Windows.Application
             }
             else
             {
-                string reason = _recorder?.LastError;
-                if (string.IsNullOrWhiteSpace(reason)) reason = _recorder?.LastStatus;
+                string reason = _recorder?.LastError ?? "";
+                if (string.IsNullOrWhiteSpace(reason)) reason = _recorder?.LastStatus ?? "";
                 if (string.IsNullOrWhiteSpace(reason)) reason = "Unbekannter Fehler";
                 reason = TrimToastReason(reason);
                 Dispatcher.Invoke(() =>
@@ -385,8 +399,13 @@ public partial class App : System.Windows.Application
 
     private async Task SaveClipFlow(bool forceToast = false)
     {
-        if (_saving) return;
-        if (_recorder == null || _paused || !_recorder.IsRunning)
+        if (_saving)
+        {
+            Dispatcher.Invoke(() => _toast?.ShowWarning("Clip wird bereits gespeichert", "Warte kurz, bis der laufende Speichervorgang abgeschlossen ist.", _cfg, force: false, durationMs: 1800));
+            return;
+        }
+        var recorder = _recorder;
+        if (recorder == null || _paused || !recorder.IsRunning)
         {
             Dispatcher.Invoke(() => ShowBufferNotActiveToast(forceToast));
             return;
@@ -395,7 +414,7 @@ public partial class App : System.Windows.Application
         try
         {
             var meta = GameDetector.CreateMetadataForCurrentForeground();
-            var path = await _recorder.SaveClipAsync(_cfg);
+            var path = await recorder.SaveClipAsync(_cfg);
             if (path != null)
             {
                 try { ClipMetadata.WriteForVideo(path, meta); } catch { }
@@ -415,10 +434,25 @@ public partial class App : System.Windows.Application
                     });
                     _main?.RefreshClips();
                 }
-                else _toast?.ShowToast("Aufnahme nicht bereit", "Buffer ist noch nicht bereit - warte ein paar Sekunden.", _cfg, force: forceToast, success: false);
+                else
+                {
+                    string reason = string.IsNullOrWhiteSpace(recorder.LastSaveError)
+                        ? "Der Buffer ist noch nicht bereit. Warte kurz und versuche es erneut."
+                        : TrimToastReason(recorder.LastSaveError);
+                    _toast?.ShowError("Clip konnte nicht gespeichert werden", reason, _cfg, force: true, durationMs: 7000);
+                    if (_cfg.Sound) { try { SystemSounds.Hand.Play(); } catch { } }
+                }
             });
         }
-        catch (Exception ex) { Log(ex); }
+        catch (Exception ex)
+        {
+            Log(ex);
+            Dispatcher.Invoke(() =>
+            {
+                _toast?.ShowError("Clip speichern fehlgeschlagen", TrimToastReason(ex.Message), _cfg, force: true, durationMs: 7000);
+                if (_cfg.Sound) { try { SystemSounds.Hand.Play(); } catch { } }
+            });
+        }
         finally { _saving = false; }
     }
 
@@ -504,6 +538,9 @@ public partial class App : System.Windows.Application
         try { _recorder?.Dispose(); } catch { }
         try { _hotkeys?.Dispose(); } catch { }
         try { _tray?.Dispose(); } catch { }
+        try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
+        try { _singleInstanceMutex?.Dispose(); } catch { }
+        _singleInstanceMutex = null;
         base.OnExit(e);
     }
 

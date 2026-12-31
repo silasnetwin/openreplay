@@ -87,6 +87,14 @@ public partial class MainWindow : Window
         GlassMaxBtn.Click += (_, _) => GlassSlider.Value = 1;
 
         CaptureSummaryBtn.Click += (_, _) => ShowTab("Settings");
+        QualityChipBtn.Click += (_, _) => ShowTab("Settings");
+        TitleSettingsBtn.Click += (_, _) => ShowTab("Settings");
+        TitleHudBtn.Click += (_, _) => OverlayRequested?.Invoke();
+        TitleSearchBtn.Click += (_, _) =>
+        {
+            ShowTab("Clips");
+            ClipSearchBox?.Focus();
+        };
         SortCombo.SelectionChanged += (_, _) =>
         {
             _sortMode = SortCombo.SelectedIndex switch
@@ -112,7 +120,7 @@ public partial class MainWindow : Window
     {
         if (ClipListPanel == null || ClipsHost == null) return;
         // ClipsHost is the arranged content column (its ActualWidth already excludes the 28px margins).
-        // UniformGrid cells include 8px card side margins (16px gap); keep each card >= ~320px.
+        // UniformGrid cells include 8px card side margins (16px gap); keep each card >= ~360px.
         double avail = ClipsHost.ActualWidth;
         if (avail < 120)
         {
@@ -120,7 +128,7 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(new Action(UpdateGridColumns), System.Windows.Threading.DispatcherPriority.Background);
             return;
         }
-        int cols = Math.Max(1, (int)Math.Floor((avail + 16) / (320 + 16)));
+        int cols = Math.Max(1, (int)Math.Floor((avail + 16) / (360 + 16)));
         if (ClipListPanel.Columns != cols) ClipListPanel.Columns = cols;
     }
 
@@ -177,7 +185,8 @@ public partial class MainWindow : Window
 
         if (buffering)
         {
-            SidebarStatusText.Text = $"Buffer aktiv · {_cfg.BufferSeconds}s";
+            SidebarStatusText.Text = $"{_cfg.BufferSeconds}s";
+            SidebarStatusText.ToolTip = $"Buffer aktiv · {_cfg.BufferSeconds}s · {_cfg.Fps} FPS";
             SidebarStatusDot.Fill = red;
             if (SidebarStatusDetailText != null)
             {
@@ -264,11 +273,14 @@ public partial class MainWindow : Window
         if (CaptureSummaryText != null)
         {
             bool window = _cfg.CaptureMode == CaptureMode.Window && !string.IsNullOrWhiteSpace(_cfg.CaptureWindowTitle);
-            string source = window ? "Fenster" : "Desktop";
-            string quality = _cfg.Resolution == "Native"
-                ? $"Native {_cfg.Fps}"
-                : $"{ResolutionShort(_cfg.Resolution)}{_cfg.Fps}";
-            CaptureSummaryText.Text = $"{source} · {quality} · {_cfg.BitrateMbps} Mbps · {_cfg.BufferSeconds}s Buffer";
+            CaptureSummaryText.Text = window ? "Fenster" : "Desktop";
+        }
+        if (BufferChipText != null)
+            BufferChipText.Text = $"Clip {_cfg.BufferSeconds}s";
+        if (QualityChipText != null)
+        {
+            string q = _cfg.Resolution == "Native" ? "Native" : ResolutionShort(_cfg.Resolution);
+            QualityChipText.Text = $"{q} {_cfg.Fps}fps";
         }
         if (SaveHotkeyHint != null)
             SaveHotkeyHint.Text = _cfg.SaveHotkey.Display;
@@ -361,14 +373,12 @@ public partial class MainWindow : Window
     private static void StyleFilterPill(System.Windows.Controls.Button btn, bool active)
     {
         btn.Background = new SolidColorBrush(active
-            ? System.Windows.Media.Color.FromArgb(0x2E, 0x10, 0xB9, 0x81)
-            : System.Windows.Media.Color.FromRgb(0x1B, 0x20, 0x27));
-        btn.BorderBrush = new SolidColorBrush(active
-            ? System.Windows.Media.Color.FromArgb(0x99, 0x10, 0xB9, 0x81)
-            : System.Windows.Media.Color.FromRgb(0x2C, 0x34, 0x3F));
+            ? System.Windows.Media.Color.FromRgb(0x2E, 0x2E, 0x2F)
+            : System.Windows.Media.Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF));
+        btn.BorderBrush = System.Windows.Media.Brushes.Transparent;
         btn.Foreground = new SolidColorBrush(active
-            ? System.Windows.Media.Color.FromRgb(0x6F, 0xF0, 0xC0)
-            : System.Windows.Media.Color.FromRgb(0xC6, 0xCF, 0xDB));
+            ? System.Windows.Media.Color.FromRgb(0xFF, 0xFF, 0xFF)
+            : System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3));
 
         var template = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button));
         var border = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.Border));
@@ -385,7 +395,7 @@ public partial class MainWindow : Window
         template.VisualTree = border;
         var hover = new System.Windows.Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
         hover.Setters.Add(new System.Windows.Setter(System.Windows.Controls.Border.BackgroundProperty,
-            new SolidColorBrush(active ? System.Windows.Media.Color.FromArgb(0x44, 0x10, 0xB9, 0x81) : System.Windows.Media.Color.FromRgb(0x23, 0x2A, 0x33)), "Bd"));
+            new SolidColorBrush(active ? System.Windows.Media.Color.FromRgb(0x3A, 0x3A, 0x3C) : System.Windows.Media.Color.FromRgb(0x26, 0x26, 0x27)), "Bd"));
         template.Triggers.Add(hover);
         btn.Template = template;
     }
@@ -443,8 +453,8 @@ public partial class MainWindow : Window
         var card = new System.Windows.Controls.Border
         {
             Margin = new Thickness(8, 0, 8, 16),
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x16, 0x18, 0x1D)),
-            CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1F, 0x1F, 0x20)),
+            CornerRadius = new CornerRadius(10),
             ClipToBounds = true,
             Cursor = System.Windows.Input.Cursors.Hand
         };
@@ -455,7 +465,7 @@ public partial class MainWindow : Window
         var preview = new System.Windows.Controls.Grid
         {
             Height = 188,
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0E, 0x0F, 0x12))
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0x00, 0x00))
         };
 
         var posterImage = new System.Windows.Controls.Image { Stretch = Stretch.UniformToFill, SnapsToDevicePixels = true };
@@ -474,16 +484,16 @@ public partial class MainWindow : Window
             Visibility = Visibility.Collapsed,
             Opacity = 0
         };
-        var playCircle = new System.Windows.Controls.Border
+        var playBtn = new System.Windows.Controls.Border
         {
             Width = 52,
             Height = 52,
             CornerRadius = new CornerRadius(26),
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xE6, 0x16, 0x18, 0x1D)),
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xE6, 0x1F, 0x1F, 0x20)),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
             VerticalAlignment = System.Windows.VerticalAlignment.Center
         };
-        playCircle.Child = new System.Windows.Shapes.Path
+        playBtn.Child = new System.Windows.Shapes.Path
         {
             Data = Geometry.Parse("M9 6.5v11l9-5.5z"),
             Fill = System.Windows.Media.Brushes.White,
@@ -494,7 +504,7 @@ public partial class MainWindow : Window
             VerticalAlignment = System.Windows.VerticalAlignment.Center,
             Margin = new Thickness(2, 0, 0, 0)
         };
-        playOverlay.Child = playCircle;
+        playOverlay.Child = playBtn;
         preview.Children.Add(playOverlay);
 
         // Scrub progress
@@ -522,10 +532,10 @@ public partial class MainWindow : Window
         progressHost.Children.Add(progressFill);
         preview.Children.Add(progressHost);
 
-        // Duration badge
+        // Duration badge (bottom-right, Medal style)
         var durationBadge = new System.Windows.Controls.Border
         {
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xD9, 0x0B, 0x0D, 0x10)),
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xE6, 0x00, 0x00, 0x00)),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(7, 2, 7, 2),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
@@ -535,49 +545,23 @@ public partial class MainWindow : Window
             {
                 Text = "--:--",
                 Foreground = System.Windows.Media.Brushes.White,
-                FontSize = 10.5,
+                FontSize = 11,
                 FontWeight = FontWeights.SemiBold
             }
         };
         preview.Children.Add(durationBadge);
 
-        // Source / game badge
-        var gameBadge = new System.Windows.Controls.Border
-        {
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xD9, 0x0B, 0x0D, 0x10)),
-            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF)),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(999),
-            Padding = new Thickness(9, 3, 9, 3),
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
-            VerticalAlignment = System.Windows.VerticalAlignment.Top,
-            Margin = new Thickness(9),
-            IsHitTestVisible = false,
-            Child = new System.Windows.Controls.TextBlock
-            {
-                Text = string.IsNullOrWhiteSpace(gameName) ? "Desktop" : gameName,
-                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF2, 0xF3, 0xF5)),
-                FontSize = 10.5,
-                FontWeight = FontWeights.SemiBold
-            }
-        };
-        preview.Children.Add(gameBadge);
-
         root.Children.Add(preview);
 
-        // ---------- Info row ----------
-        var info = new System.Windows.Controls.Grid { Margin = new Thickness(13, 11, 10, 12) };
-        info.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        info.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
+        // ---------- Body: title / meta / action row ----------
+        var body = new System.Windows.Controls.StackPanel();
 
-        var textCol = new System.Windows.Controls.StackPanel();
-
-        var titleGrid = new System.Windows.Controls.Grid();
+        var titleGrid = new System.Windows.Controls.Grid { Margin = new Thickness(14, 11, 12, 0) };
         var titleText = new System.Windows.Controls.TextBlock
         {
             Text = ClipTitle(clip, gameName),
-            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF2, 0xF3, 0xF5)),
-            FontSize = 14,
+            Foreground = System.Windows.Media.Brushes.White,
+            FontSize = 15,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = System.Windows.VerticalAlignment.Center
@@ -593,40 +577,122 @@ public partial class MainWindow : Window
         };
         titleGrid.Children.Add(titleText);
         titleGrid.Children.Add(renameBox);
-        textCol.Children.Add(titleGrid);
+        body.Children.Add(titleGrid);
 
-        var metaText = new System.Windows.Controls.TextBlock
-        {
-            Text = $"{RelativeDay(clip.LastWriteTime)} · {FormatSize(clip.Length)}",
-            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8B, 0x90, 0x9A)),
-            FontSize = 12,
-            Margin = new Thickness(0, 4, 0, 0)
-        };
-        textCol.Children.Add(metaText);
-
-        System.Windows.Controls.Grid.SetColumn(textCol, 0);
-        info.Children.Add(textCol);
-
-        // ---------- Actions: Discord + ⋯ ----------
-        var actions = new System.Windows.Controls.StackPanel
+        // Meta line: [monitor] Lokal · 55,1 MB · Heute
+        var metaPanel = new System.Windows.Controls.StackPanel
         {
             Orientation = System.Windows.Controls.Orientation.Horizontal,
-            VerticalAlignment = System.Windows.VerticalAlignment.Top,
-            Margin = new Thickness(6, -5, 0, 0)
+            Margin = new Thickness(14, 6, 12, 11)
         };
-        System.Windows.Controls.Grid.SetColumn(actions, 1);
+        if (System.Windows.Application.Current?.TryFindResource("IcoMonitor") is Geometry monGeo)
+        {
+            metaPanel.Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = monGeo,
+                Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8A, 0x8A, 0x8A)),
+                StrokeThickness = 1.6,
+                Width = 14,
+                Height = 14,
+                Stretch = Stretch.Uniform,
+                VerticalAlignment = System.Windows.VerticalAlignment.Center
+            });
+        }
+        var metaFg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3));
+        System.Windows.Controls.TextBlock Meta(string t, double ml = 0) => new()
+        {
+            Text = t,
+            Foreground = metaFg,
+            FontSize = 12,
+            Margin = new Thickness(ml, 0, 0, 0),
+            VerticalAlignment = System.Windows.VerticalAlignment.Center
+        };
+        metaPanel.Children.Add(Meta("Lokal", 6));
+        metaPanel.Children.Add(Meta("·", 7));
+        metaPanel.Children.Add(Meta(FormatSize(clip.Length), 7));
+        metaPanel.Children.Add(Meta("·", 7));
+        metaPanel.Children.Add(Meta(RelativeDay(clip.LastWriteTime), 7));
+        body.Children.Add(metaPanel);
 
-        var discordBtn = MakeCardIconButton("IcoDiscord", "Für Discord exportieren");
+        // Separator + action row (Medal: link action left, icon right)
+        body.Children.Add(new System.Windows.Controls.Border
+        {
+            Height = 1,
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2A, 0x2A, 0x2B))
+        });
+
+        var actionRow = new System.Windows.Controls.Grid { Height = 44, Margin = new Thickness(8, 0, 6, 0) };
+        actionRow.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        actionRow.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
+
+        var discordBtn = new System.Windows.Controls.Button
+        {
+            Height = 34,
+            Padding = new Thickness(10, 0, 10, 0),
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+            VerticalAlignment = System.Windows.VerticalAlignment.Center,
+            ToolTip = "Für Discord exportieren (Datei in die Zwischenablage kopieren)",
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Background = System.Windows.Media.Brushes.Transparent,
+            Foreground = System.Windows.Media.Brushes.White,
+            BorderThickness = new Thickness(0),
+            FocusVisualStyle = null
+        };
+        // Flat Medal-style template (hover only), independent of resource lookup
+        var discordTemplate = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button));
+        var dBorder = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.Border));
+        dBorder.Name = "Bd";
+        dBorder.SetBinding(System.Windows.Controls.Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
+        dBorder.SetValue(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(8));
+        dBorder.SetValue(System.Windows.Controls.Border.PaddingProperty, new Thickness(10, 0, 10, 0));
+        var dPresenter = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.ContentPresenter));
+        dPresenter.SetValue(System.Windows.Controls.ContentPresenter.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Center);
+        dPresenter.SetValue(System.Windows.Controls.ContentPresenter.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center);
+        dBorder.AppendChild(dPresenter);
+        discordTemplate.VisualTree = dBorder;
+        var dHover = new System.Windows.Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        dHover.Setters.Add(new System.Windows.Setter(System.Windows.Controls.Border.BackgroundProperty,
+            new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2A, 0x2A, 0x2B)), "Bd"));
+        discordTemplate.Triggers.Add(dHover);
+        var dPressed = new System.Windows.Trigger { Property = System.Windows.Controls.Button.IsPressedProperty, Value = true };
+        dPressed.Setters.Add(new System.Windows.Setter(System.Windows.Controls.Border.BackgroundProperty,
+            new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x35, 0x35, 0x37)), "Bd"));
+        discordTemplate.Triggers.Add(dPressed);
+        discordBtn.Template = discordTemplate;
+        var discordContent = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        if (System.Windows.Application.Current?.TryFindResource("IcoDiscord") is Geometry dGeo)
+        {
+            discordContent.Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = dGeo,
+                Fill = System.Windows.Media.Brushes.White,
+                Width = 17,
+                Height = 17,
+                Stretch = Stretch.Uniform,
+                VerticalAlignment = System.Windows.VerticalAlignment.Center
+            });
+        }
+        discordContent.Children.Add(new System.Windows.Controls.TextBlock
+        {
+            Text = "Discord",
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = System.Windows.VerticalAlignment.Center
+        });
+        discordBtn.Content = discordContent;
         discordBtn.Click += async (_, _) => await QuickDiscordExportAsync(clip.FullName, 10);
-        actions.Children.Add(discordBtn);
+        System.Windows.Controls.Grid.SetColumn(discordBtn, 0);
+        actionRow.Children.Add(discordBtn);
 
         var menuBtn = MakeCardIconButton(null, "Weitere Aktionen");
+        menuBtn.Width = 32;
+        menuBtn.Height = 32;
+        menuBtn.VerticalAlignment = System.Windows.VerticalAlignment.Center;
         menuBtn.Content = new System.Windows.Shapes.Path
         {
             Data = Geometry.Parse("M5 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm7 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm7 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"),
-            Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8B, 0x90, 0x9A)),
-            Width = 16,
-            Height = 16,
+            Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3)),
+            Width = 17,
+            Height = 17,
             Stretch = Stretch.Uniform
         };
         var menu = BuildClipMenu(clip, gameName, titleText, renameBox);
@@ -637,10 +703,11 @@ public partial class MainWindow : Window
             menu.IsOpen = true;
             e.Handled = true;
         };
-        actions.Children.Add(menuBtn);
-        info.Children.Add(actions);
+        System.Windows.Controls.Grid.SetColumn(menuBtn, 1);
+        actionRow.Children.Add(menuBtn);
+        body.Children.Add(actionRow);
 
-        root.Children.Add(info);
+        root.Children.Add(body);
         card.Child = root;
 
         // 16:9 preview follows card width
@@ -869,8 +936,24 @@ public partial class MainWindow : Window
             Cursor = System.Windows.Input.Cursors.Hand,
             ToolTip = tip,
             FocusVisualStyle = null,
-            Style = System.Windows.Application.Current?.TryFindResource("IconGhostButton") as Style
+            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3))
         };
+        // Flat ghost template (hover only) - explicit so it works regardless of resource lookup
+        var tmpl = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button));
+        var bd = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.Border));
+        bd.Name = "Bd";
+        bd.SetBinding(System.Windows.Controls.Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
+        bd.SetValue(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(8));
+        var cp = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.ContentPresenter));
+        cp.SetValue(System.Windows.Controls.ContentPresenter.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Center);
+        cp.SetValue(System.Windows.Controls.ContentPresenter.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center);
+        bd.AppendChild(cp);
+        tmpl.VisualTree = bd;
+        var hov = new System.Windows.Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hov.Setters.Add(new System.Windows.Setter(System.Windows.Controls.Border.BackgroundProperty,
+            new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2A, 0x2A, 0x2B)), "Bd"));
+        tmpl.Triggers.Add(hov);
+        b.Template = tmpl;
         if (geometryKey != null && System.Windows.Application.Current?.TryFindResource(geometryKey) is Geometry g)
         {
             var path = new System.Windows.Shapes.Path
@@ -974,8 +1057,8 @@ public partial class MainWindow : Window
         // MainWindow is intentionally solid/native; Liquid Glass applies to Overlay/Toast.
         // Keep method for API compatibility with App/MainWindow event wiring.
         if (RootBorder == null) return;
-        RootBorder.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0E, 0x0F, 0x12));
-        RootBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1B, 0x1E, 0x26));
+        RootBorder.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0x00, 0x00));
+        RootBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x26, 0x26, 0x28));
     }
 
     private void OpenClipEditor(string path)

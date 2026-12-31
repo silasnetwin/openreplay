@@ -185,6 +185,8 @@ public static class Updater
             $"$dst = '{installDir.Replace("'", "''")}'",
             $"$exe = '{exePath.Replace("'", "''")}'",
             $"$log = '{LogPath.Replace("'", "''")}'",
+            "try { Get-Process ffmpeg -ErrorAction Stop | Where-Object { $_.Path -and $_.Path.StartsWith($dst) } | Stop-Process -Force } catch {}",
+            "Start-Sleep -Milliseconds 600",
             "try { Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force -ErrorAction Stop; Add-Content $log 'apply copy ok' } catch { Add-Content $log ('apply copy failed: ' + $_.Exception.Message) }",
             "try { Remove-Item $src -Recurse -Force -ErrorAction Stop } catch {}",
             "try { Start-Process -FilePath $exe -ErrorAction Stop } catch { Add-Content $log ('relaunch failed: ' + $_.Exception.Message) }",

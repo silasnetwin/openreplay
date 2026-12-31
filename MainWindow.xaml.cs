@@ -369,9 +369,9 @@ public partial class MainWindow : Window
             {
                 Content = $"{p.label} {p.count}",
                 Tag = p.value,
-                Height = 34,
-                Margin = new Thickness(0, 0, 8, 0),
-                Padding = new Thickness(14, 0, 14, 0),
+                Height = 36,
+                Margin = new Thickness(0, 0, 8, 6),
+                Padding = new Thickness(18, 0, 18, 0),
                 FontSize = 12,
                 Cursor = System.Windows.Input.Cursors.Hand,
                 BorderThickness = new Thickness(1),
@@ -407,6 +407,7 @@ public partial class MainWindow : Window
         border.SetBinding(System.Windows.Controls.Border.BorderBrushProperty, new System.Windows.Data.Binding("BorderBrush") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
         border.SetBinding(System.Windows.Controls.Border.BorderThicknessProperty, new System.Windows.Data.Binding("BorderThickness") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
         border.SetValue(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(999));
+        border.SetValue(System.Windows.Controls.Border.PaddingProperty, new Thickness(16, 7, 16, 7));
         var presenter = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.ContentPresenter));
         presenter.SetValue(System.Windows.Controls.ContentPresenter.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Center);
         presenter.SetValue(System.Windows.Controls.ContentPresenter.VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center);

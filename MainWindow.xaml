@@ -9,14 +9,14 @@
         TextOptions.TextFormattingMode="Ideal"
         Icon="pack://application:,,,/Assets/icon.ico">
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="54" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="10" UseAeroCaptionButtons="False"/>
+        <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="10" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
         <!-- ===== Windows caption buttons ===== -->
         <Style x:Key="CaptionButton" TargetType="Button">
             <Setter Property="Width" Value="46"/>
-            <Setter Property="Height" Value="54"/>
+            <Setter Property="Height" Value="44"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#D6D6D6"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -108,7 +108,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#E8E8E8"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Padding" Value="10,6"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="FontSize" Value="15"/>
@@ -279,11 +279,11 @@
     <Border x:Name="RootBorder" Background="#000000" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="10">
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="56"/>
+                <ColumnDefinition Width="64"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
-                <RowDefinition Height="54"/>
+                <RowDefinition Height="44"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -364,7 +364,7 @@
             </Grid>
 
             <!-- ===== Icon rail ===== -->
-            <Border Grid.Row="1" Grid.Column="0" Background="#161617"/>
+            <Border Grid.Row="1" Grid.Column="0" Background="#18181B" BorderBrush="#1AFFFFFF" BorderThickness="0,0,1,0"/>
             <Grid Grid.Row="1" Grid.Column="0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -377,7 +377,7 @@
                         <Path Data="M12 3.2 L3.4 10.4 V20.4 H9.6 V14.8 H14.4 V20.4 H20.6 V10.4 Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="20" Height="20" Stretch="Uniform"/>
                     </Button>
                     <Button x:Name="NavClipsBtn" Style="{StaticResource RailButton}" Tag="Active" Margin="0,6,0,0" ToolTip="Clips">
-                        <Path Data="{StaticResource IcoVideo}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="22" Height="22" Stretch="Uniform"/>
+                        <Path Data="{StaticResource IcoVideo}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="20" Height="20" Stretch="Uniform"/>
                     </Button>
                     <Button x:Name="NavFolderBtn" Style="{StaticResource RailButton}" Margin="0,6,0,0" ToolTip="Clip-Ordner öffnen">
                         <Path Data="{StaticResource IcoFolder}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="20" Height="20" Stretch="Uniform"/>
@@ -399,7 +399,7 @@
                         <Path Data="{StaticResource IcoWindow}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="20" Height="20" Stretch="Uniform"/>
                     </Button>
                     <Button x:Name="NavSettingsBtn" Style="{StaticResource RailButton}" Margin="0,6,0,0" ToolTip="Einstellungen">
-                        <Path Data="{StaticResource IcoSettings}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="22" Height="22" Stretch="Uniform"/>
+                        <Path Data="{StaticResource IcoSettings}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="20" Height="20" Stretch="Uniform"/>
                     </Button>
                 </StackPanel>
             </Grid>
@@ -407,7 +407,7 @@
             <!-- ===== Content: toolbar + tabs ===== -->
             <Grid Grid.Row="1" Grid.Column="1">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="52"/>
+                    <RowDefinition Height="Auto" MinHeight="48"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 

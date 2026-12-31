@@ -55,6 +55,31 @@ Config is stored in `%APPDATA%\OpenReplay\config.json`.
 
 Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR.
 
+## Install & updates
+
+Per-user install (no admin rights; shortcuts on Desktop + Start Menu, entry in
+Settings → Apps for uninstall):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -FromZip publish\OpenReplay-v1.4.2-win-x64.zip
+```
+
+The app checks GitHub Releases (`silasnetwin/openreplay`) at startup and via
+tray menu **„Nach Updates suchen“**. If a newer version exists, a toast offers
+the update; the app downloads the release zip, swaps the files in
+`%LOCALAPPDATA%\Programs\OpenReplay` and relaunches itself.
+Disable with `"AutoUpdateEnabled": false` in `%APPDATA%\OpenReplay\config.json`.
+Update log: `%LOCALAPPDATA%\OpenReplay\update.log`.
+
+New release:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\publish.ps1 -Version 1.4.3
+gh release create v1.4.3 publish\OpenReplay-v1.4.3-win-x64.zip --title "OpenReplay v1.4.3" --notes "…"
+```
+
+Requires the .NET 8 Desktop Runtime and `ffmpeg` (bundled into release zips).
+
 ## Reporting issues
 
 Use GitHub Issues and include:

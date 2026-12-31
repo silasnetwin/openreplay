@@ -282,15 +282,15 @@ public void ApplyGlassIntensity(Config? cfg)
 
     private static System.Windows.Media.Color KindAccent(ToastKind kind) => kind switch
     {
-        ToastKind.Success => System.Windows.Media.Color.FromRgb(0x10, 0xB9, 0x81),
-        ToastKind.Error => System.Windows.Media.Color.FromRgb(0xEF, 0x44, 0x44),
+        ToastKind.Success => System.Windows.Media.Color.FromRgb(0x19, 0xC3, 0x7D),
+        ToastKind.Error => System.Windows.Media.Color.FromRgb(0xFF, 0x4D, 0x4F),
         _ => System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B)
     };
 
     private static System.Windows.Media.Color KindIcon(ToastKind kind) => kind switch
     {
-        ToastKind.Success => System.Windows.Media.Color.FromRgb(0x34, 0xD3, 0x99),
-        ToastKind.Error => System.Windows.Media.Color.FromRgb(0xF8, 0x71, 0x71),
+        ToastKind.Success => System.Windows.Media.Color.FromRgb(0x27, 0xD1, 0x8C),
+        ToastKind.Error => System.Windows.Media.Color.FromRgb(0xFF, 0x8A, 0x8C),
         _ => System.Windows.Media.Color.FromRgb(0xFB, 0xBF, 0x24)
     };
 

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
@@ -14,6 +14,7 @@ public partial class MainWindow : Window
     private readonly List<ClipEntry> _allClips = new();
     private string _selectedGameFilter = "Alle";
     private string _clipSearchText = "";
+    private string _sortMode = "newest";
 
     private sealed class ClipEntry
     {
@@ -31,19 +32,10 @@ public partial class MainWindow : Window
         MinBtn.Click += (_, _) => WindowState = WindowState.Minimized;
         MaxBtn.Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         CloseBtn.Click += (_, _) => Close();
-        CloseBtn.MouseEnter += (_, _) => CloseBtn.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xC4, 0x2B, 0x1C));
-        CloseBtn.MouseLeave += (_, _) => CloseBtn.Background = System.Windows.Media.Brushes.Transparent;
-        foreach (var b in new[] { MinBtn, MaxBtn })
-        {
-            b.MouseEnter += (_, _) => b.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
-            b.MouseLeave += (_, _) => b.Background = System.Windows.Media.Brushes.Transparent;
-        }
         StateChanged += (_, _) =>
         {
             if (MaxIcon != null)
-                MaxIcon.Data = Geometry.Parse(WindowState == WindowState.Maximized
-                    ? "M5 7H15V17H5V7Z M8 7V5H19V15H16" // restore-ish
-                    : "M4 8V16C4 17.1046 4.89543 18 6 18H18C19.1046 18 20 17.1046 20 16V8C20 6.89543 19.1046 6 18 6H6C4.89543 6 4 6.89543 4 8Z");
+                MaxIcon.Text = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
         };
 
         NavClipsBtn.Click += (_, _) => ShowTab("Clips");
@@ -94,11 +86,42 @@ public partial class MainWindow : Window
         GlassOffBtn.Click += (_, _) => GlassSlider.Value = 0;
         GlassMaxBtn.Click += (_, _) => GlassSlider.Value = 1;
 
+        CaptureSummaryBtn.Click += (_, _) => ShowTab("Settings");
+        SortCombo.SelectionChanged += (_, _) =>
+        {
+            _sortMode = SortCombo.SelectedIndex switch
+            {
+                1 => "oldest",
+                2 => "size",
+                _ => "newest"
+            };
+            ApplyClipFilter();
+        };
+        ClipsTab.SizeChanged += (_, _) => Dispatcher.BeginInvoke(new Action(UpdateGridColumns), System.Windows.Threading.DispatcherPriority.Loaded);
+        ClipsHost.SizeChanged += (_, _) => UpdateGridColumns();
+
         WireSettingsControls();
         SyncFromConfig();
         RefreshClips();
         ApplyGlassIntensity();
         ShowTab("Clips");
+        Loaded += (_, _) => UpdateGridColumns();
+    }
+
+    private void UpdateGridColumns()
+    {
+        if (ClipListPanel == null || ClipsHost == null) return;
+        // ClipsHost is the arranged content column (its ActualWidth already excludes the 28px margins).
+        // UniformGrid cells include 8px card side margins (16px gap); keep each card >= ~320px.
+        double avail = ClipsHost.ActualWidth;
+        if (avail < 120)
+        {
+            // During minimize/restore the arranged width can transiently be 0; retry after layout.
+            Dispatcher.BeginInvoke(new Action(UpdateGridColumns), System.Windows.Threading.DispatcherPriority.Background);
+            return;
+        }
+        int cols = Math.Max(1, (int)Math.Floor((avail + 16) / (320 + 16)));
+        if (ClipListPanel.Columns != cols) ClipListPanel.Columns = cols;
     }
 
     public Config Config => _cfg;
@@ -131,53 +154,89 @@ public partial class MainWindow : Window
         SettingsTab.Visibility = clips ? Visibility.Collapsed : Visibility.Visible;
         NavClipsBtn.Tag = clips ? "Active" : null;
         NavSettingsBtn.Tag = clips ? null : "Active";
-        PageTitleText.Text = "";
-        if (!clips) LoadSettingsToUi();
+        if (!clips)
+        {
+            LoadSettingsToUi();
+            SettingsTab.ScrollToTop();
+            Dispatcher.BeginInvoke(new Action(() => SettingsTab.ScrollToTop()),
+                System.Windows.Threading.DispatcherPriority.Loaded);
+        }
     }
 
     public void SetStatus(string s)
     {
-        if (StatusBufferDetailText == null) return;
+        if (SidebarStatusText == null) return;
         bool buffering = s.Contains("BUFFERING", StringComparison.OrdinalIgnoreCase) || s.StartsWith("●") || s.StartsWith("?");
         bool paused = s.Contains("Paused", StringComparison.OrdinalIgnoreCase) || s.Contains("Pausiert", StringComparison.OrdinalIgnoreCase);
         bool failed = s.Contains("failed", StringComparison.OrdinalIgnoreCase) || s.Contains("Error", StringComparison.OrdinalIgnoreCase);
+        bool starting = s.Contains("Starting", StringComparison.OrdinalIgnoreCase) || s.Contains("Starte", StringComparison.OrdinalIgnoreCase) || s.Contains("Start", StringComparison.OrdinalIgnoreCase);
+
+        var red = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0x4D, 0x4F));
+        var amber = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B));
+        var gray = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8B, 0x90, 0x9A));
 
         if (buffering)
         {
-            StatusBufferDetailText.Text = $"Buffering · {_cfg.Fps} FPS";
-            SidebarStatusText.Text = "Buffer aktiv";
-            SidebarStatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x10, 0xB9, 0x81));
-            if (SidebarStatusDetailText != null) { SidebarStatusDetailText.Text = "Aufnahme läuft im Hintergrund."; SidebarStatusDetailText.ToolTip = s; }
+            SidebarStatusText.Text = $"Buffer aktiv · {_cfg.BufferSeconds}s";
+            SidebarStatusDot.Fill = red;
+            if (SidebarStatusDetailText != null)
+            {
+                SidebarStatusDetailText.Text = "";
+                SidebarStatusDetailText.Visibility = Visibility.Collapsed;
+                SidebarStatusDetailText.ToolTip = s;
+            }
             if (RetryCaptureBtn != null) RetryCaptureBtn.Visibility = Visibility.Collapsed;
         }
         else if (paused)
         {
-            StatusBufferDetailText.Text = "Pausiert";
             SidebarStatusText.Text = "Pausiert";
-            SidebarStatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B));
-            if (SidebarStatusDetailText != null) { SidebarStatusDetailText.Text = "Buffer ist pausiert."; SidebarStatusDetailText.ToolTip = s; SidebarStatusDetailText.Cursor = System.Windows.Input.Cursors.Arrow; SidebarStatusDetailText.TextDecorations = null; }
+            SidebarStatusDot.Fill = amber;
+            if (SidebarStatusDetailText != null)
+            {
+                SidebarStatusDetailText.Text = "Buffer ist pausiert.";
+                SidebarStatusDetailText.Visibility = Visibility.Visible;
+                SidebarStatusDetailText.ToolTip = s;
+                SidebarStatusDetailText.Cursor = System.Windows.Input.Cursors.Arrow;
+                SidebarStatusDetailText.TextDecorations = null;
+            }
             if (RetryCaptureBtn != null) { RetryCaptureBtn.Content = "Buffer starten"; RetryCaptureBtn.Visibility = Visibility.Visible; }
         }
-                else if (failed)
+        else if (failed)
         {
-            StatusBufferDetailText.Text = "Fehler beim Aufnehmen";
-            SidebarStatusText.Text = "Fehler";
-            SidebarStatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEF, 0x44, 0x44));
+            SidebarStatusText.Text = "Aufnahme-Fehler";
+            SidebarStatusDot.Fill = red;
             if (SidebarStatusDetailText != null)
             {
                 SidebarStatusDetailText.Text = BuildFriendlyError(s);
+                SidebarStatusDetailText.Visibility = Visibility.Visible;
                 SidebarStatusDetailText.ToolTip = (s ?? "") + "\n\nKlick: capture.log öffnen";
                 SidebarStatusDetailText.Cursor = System.Windows.Input.Cursors.Hand;
                 SidebarStatusDetailText.TextDecorations = System.Windows.TextDecorations.Underline;
             }
             if (RetryCaptureBtn != null) { RetryCaptureBtn.Content = "Aufnahme erneut starten"; RetryCaptureBtn.Visibility = Visibility.Visible; }
         }
+        else if (starting)
+        {
+            SidebarStatusText.Text = "Startet …";
+            SidebarStatusDot.Fill = amber;
+            if (SidebarStatusDetailText != null)
+            {
+                SidebarStatusDetailText.Text = "";
+                SidebarStatusDetailText.Visibility = Visibility.Collapsed;
+                SidebarStatusDetailText.ToolTip = s;
+            }
+            if (RetryCaptureBtn != null) RetryCaptureBtn.Visibility = Visibility.Collapsed;
+        }
         else
         {
-            StatusBufferDetailText.Text = s.Length > 60 ? s[..60] + "..." : s;
-            SidebarStatusText.Text = "Status";
-            SidebarStatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA1, 0xA1, 0xAA));
-            if (SidebarStatusDetailText != null) { SidebarStatusDetailText.Text = s; SidebarStatusDetailText.ToolTip = s; }
+            SidebarStatusText.Text = "Bereit";
+            SidebarStatusDot.Fill = gray;
+            if (SidebarStatusDetailText != null)
+            {
+                SidebarStatusDetailText.Text = "";
+                SidebarStatusDetailText.Visibility = Visibility.Collapsed;
+                SidebarStatusDetailText.ToolTip = s;
+            }
             if (RetryCaptureBtn != null) RetryCaptureBtn.Visibility = Visibility.Collapsed;
         }
     }
@@ -202,30 +261,17 @@ public partial class MainWindow : Window
         if (HintCenterText != null)
             HintCenterText.Text = $"Noch keine Clips gespeichert – drücke {_cfg.SaveHotkey.Display} im Spiel, um den letzten Moment zu speichern.";
 
-        if (StatusMonitorText != null)
+        if (CaptureSummaryText != null)
         {
             bool window = _cfg.CaptureMode == CaptureMode.Window && !string.IsNullOrWhiteSpace(_cfg.CaptureWindowTitle);
-            StatusMonitorText.Text = window ? "Fenster" : "Desktop";
-            StatusCaptureDetailText.Text = window
-                ? _cfg.CaptureWindowTitle
-                : (_cfg.CaptureMonitor > 0 ? $"Monitor {_cfg.CaptureMonitor}" : "Monitor 0 (primär)");
+            string source = window ? "Fenster" : "Desktop";
+            string quality = _cfg.Resolution == "Native"
+                ? $"Native {_cfg.Fps}"
+                : $"{ResolutionShort(_cfg.Resolution)}{_cfg.Fps}";
+            CaptureSummaryText.Text = $"{source} · {quality} · {_cfg.BitrateMbps} Mbps · {_cfg.BufferSeconds}s Buffer";
         }
-
-        if (StatusQualityText != null)
-        {
-            string res = _cfg.Resolution == "Native" ? "Native" : _cfg.Resolution.Replace("x", "×");
-            StatusQualityText.Text = $"{res} · {_cfg.Fps} FPS";
-            StatusBitrateText.Text = $"{_cfg.BitrateMbps} Mbps";
-        }
-
-        if (StatusBufferText != null)
-            StatusBufferText.Text = $"{_cfg.BufferSeconds}s";
-
-        if (StatusHotkeysText != null)
-        {
-            StatusHotkeysText.Text = _cfg.SaveHotkey.Display;
-            StatusHotkeysDetailText.Text = $"Overlay: {_cfg.OverlayHotkey.Display}";
-        }
+        if (SaveHotkeyHint != null)
+            SaveHotkeyHint.Text = _cfg.SaveHotkey.Display;
 
         if (!_loadingSettings && SettingsTab.Visibility == Visibility.Visible)
             LoadSettingsToUi();
@@ -291,11 +337,11 @@ public partial class MainWindow : Window
         {
             var btn = new System.Windows.Controls.Button
             {
-                Content = $"{p.label} ({p.count})",
+                Content = $"{p.label} {p.count}",
                 Tag = p.value,
                 Height = 30,
                 Margin = new Thickness(0, 0, 8, 8),
-                Padding = new Thickness(10, 0, 10, 0),
+                Padding = new Thickness(13, 0, 13, 0),
                 FontSize = 12,
                 Cursor = System.Windows.Input.Cursors.Hand,
                 BorderThickness = new Thickness(1),
@@ -315,14 +361,14 @@ public partial class MainWindow : Window
     private static void StyleFilterPill(System.Windows.Controls.Button btn, bool active)
     {
         btn.Background = new SolidColorBrush(active
-            ? System.Windows.Media.Color.FromArgb(0x33, 0x10, 0xB9, 0x81)
-            : System.Windows.Media.Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF));
+            ? System.Windows.Media.Color.FromArgb(0x2E, 0x10, 0xB9, 0x81)
+            : System.Windows.Media.Color.FromRgb(0x1B, 0x20, 0x27));
         btn.BorderBrush = new SolidColorBrush(active
-            ? System.Windows.Media.Color.FromArgb(0x88, 0x10, 0xB9, 0x81)
-            : System.Windows.Media.Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+            ? System.Windows.Media.Color.FromArgb(0x99, 0x10, 0xB9, 0x81)
+            : System.Windows.Media.Color.FromRgb(0x2C, 0x34, 0x3F));
         btn.Foreground = new SolidColorBrush(active
-            ? System.Windows.Media.Color.FromRgb(0xEC, 0xFD, 0xF7)
-            : System.Windows.Media.Color.FromRgb(0xD4, 0xD4, 0xD8));
+            ? System.Windows.Media.Color.FromRgb(0x6F, 0xF0, 0xC0)
+            : System.Windows.Media.Color.FromRgb(0xC6, 0xCF, 0xDB));
 
         var template = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button));
         var border = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.Border));
@@ -339,7 +385,7 @@ public partial class MainWindow : Window
         template.VisualTree = border;
         var hover = new System.Windows.Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
         hover.Setters.Add(new System.Windows.Setter(System.Windows.Controls.Border.BackgroundProperty,
-            new SolidColorBrush(active ? System.Windows.Media.Color.FromArgb(0x44, 0x10, 0xB9, 0x81) : System.Windows.Media.Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)), "Bd"));
+            new SolidColorBrush(active ? System.Windows.Media.Color.FromArgb(0x44, 0x10, 0xB9, 0x81) : System.Windows.Media.Color.FromRgb(0x23, 0x2A, 0x33)), "Bd"));
         template.Triggers.Add(hover);
         btn.Template = template;
     }
@@ -362,7 +408,12 @@ public partial class MainWindow : Window
                 c.File.LastWriteTime.ToString("dd.MM.yyyy HH:mm").Contains(q, StringComparison.OrdinalIgnoreCase));
         }
 
-        var list = filtered.ToList();
+        var list = (_sortMode switch
+        {
+            "oldest" => filtered.OrderBy(c => c.File.LastWriteTimeUtc),
+            "size" => filtered.OrderByDescending(c => c.File.Length),
+            _ => filtered.OrderByDescending(c => c.File.LastWriteTimeUtc)
+        }).ToList();
         ClipsCountText.Text = list.Count.ToString();
 
         if (list.Count == 0)
@@ -372,8 +423,8 @@ public partial class MainWindow : Window
             if (HintCenterText != null)
             {
                 HintCenterText.Text = _allClips.Count == 0
-                    ? "Drücke deinen Save-Hotkey im Spiel, um den letzten Moment zu speichern."
-                    : "Keine Clips passen zu diesem Filter.";
+                    ? $"Drücke {_cfg.SaveHotkey.Display} im Spiel, um den letzten Moment zu sichern."
+                    : "Keine Clips passen zu dieser Suche oder diesem Filter.";
             }
             return;
         }
@@ -383,27 +434,28 @@ public partial class MainWindow : Window
 
         foreach (var clip in list)
             ClipListPanel.Children.Add(CreateClipCard(clip.File, clip.Game));
+
+        Dispatcher.BeginInvoke(new Action(UpdateGridColumns), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private UIElement CreateClipCard(FileInfo clip, string gameName)
     {
         var card = new System.Windows.Controls.Border
         {
-            Width = 320,
-            Margin = new Thickness(0, 0, 16, 16),
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x20, 0x20, 0x24)),
-            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF)),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            ClipToBounds = true
+            Margin = new Thickness(8, 0, 8, 16),
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x16, 0x18, 0x1D)),
+            CornerRadius = new CornerRadius(12),
+            ClipToBounds = true,
+            Cursor = System.Windows.Input.Cursors.Hand
         };
 
         var root = new System.Windows.Controls.StackPanel();
 
+        // ---------- 16:9 preview ----------
         var preview = new System.Windows.Controls.Grid
         {
-            Height = 180,
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x10, 0x10, 0x12))
+            Height = 188,
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0E, 0x0F, 0x12))
         };
 
         var posterImage = new System.Windows.Controls.Image { Stretch = Stretch.UniformToFill, SnapsToDevicePixels = true };
@@ -415,38 +467,96 @@ public partial class MainWindow : Window
         preview.Children.Add(posterImage);
         preview.Children.Add(spriteImage);
 
-        var progressTrack = new System.Windows.Controls.Border { Height = 2, VerticalAlignment = VerticalAlignment.Bottom, Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)), Visibility = Visibility.Collapsed };
-        var progressFill = new System.Windows.Controls.Border { Height = 2, HorizontalAlignment = System.Windows.HorizontalAlignment.Left, Width = 0, Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x10, 0xB9, 0x81)) };
-        var progressHost = new System.Windows.Controls.Grid { VerticalAlignment = VerticalAlignment.Bottom, Height = 2, Visibility = Visibility.Collapsed };
+        // Hover play overlay
+        var playOverlay = new System.Windows.Controls.Border
+        {
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x33, 0x00, 0x00, 0x00)),
+            Visibility = Visibility.Collapsed,
+            Opacity = 0
+        };
+        var playCircle = new System.Windows.Controls.Border
+        {
+            Width = 52,
+            Height = 52,
+            CornerRadius = new CornerRadius(26),
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xE6, 0x16, 0x18, 0x1D)),
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = System.Windows.VerticalAlignment.Center
+        };
+        playCircle.Child = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse("M9 6.5v11l9-5.5z"),
+            Fill = System.Windows.Media.Brushes.White,
+            Width = 22,
+            Height = 22,
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = System.Windows.VerticalAlignment.Center,
+            Margin = new Thickness(2, 0, 0, 0)
+        };
+        playOverlay.Child = playCircle;
+        preview.Children.Add(playOverlay);
+
+        // Scrub progress
+        var progressTrack = new System.Windows.Controls.Border
+        {
+            Height = 2,
+            VerticalAlignment = System.Windows.VerticalAlignment.Bottom,
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)),
+            Visibility = Visibility.Collapsed
+        };
+        var progressFill = new System.Windows.Controls.Border
+        {
+            Height = 2,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+            Width = 0,
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x19, 0xC3, 0x7D))
+        };
+        var progressHost = new System.Windows.Controls.Grid
+        {
+            VerticalAlignment = System.Windows.VerticalAlignment.Bottom,
+            Height = 2,
+            Visibility = Visibility.Collapsed
+        };
         progressHost.Children.Add(progressTrack);
         progressHost.Children.Add(progressFill);
         preview.Children.Add(progressHost);
 
+        // Duration badge
         var durationBadge = new System.Windows.Controls.Border
         {
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xCC, 0x00, 0x00, 0x00)),
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(6, 2, 6, 2),
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xD9, 0x0B, 0x0D, 0x10)),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(7, 2, 7, 2),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(8),
-            Child = new System.Windows.Controls.TextBlock { Text = "--:--", Foreground = System.Windows.Media.Brushes.White, FontSize = 11, FontWeight = FontWeights.SemiBold }
+            VerticalAlignment = System.Windows.VerticalAlignment.Bottom,
+            Margin = new Thickness(9),
+            Child = new System.Windows.Controls.TextBlock
+            {
+                Text = "--:--",
+                Foreground = System.Windows.Media.Brushes.White,
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold
+            }
         };
         preview.Children.Add(durationBadge);
 
+        // Source / game badge
         var gameBadge = new System.Windows.Controls.Border
         {
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xCC, 0x00, 0x00, 0x00)),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(8, 3, 8, 3),
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xD9, 0x0B, 0x0D, 0x10)),
+            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(999),
+            Padding = new Thickness(9, 3, 9, 3),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(8),
+            VerticalAlignment = System.Windows.VerticalAlignment.Top,
+            Margin = new Thickness(9),
             IsHitTestVisible = false,
             Child = new System.Windows.Controls.TextBlock
             {
                 Text = string.IsNullOrWhiteSpace(gameName) ? "Desktop" : gameName,
-                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF4, 0xF4, 0xF5)),
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF2, 0xF3, 0xF5)),
                 FontSize = 10.5,
                 FontWeight = FontWeights.SemiBold
             }
@@ -455,51 +565,146 @@ public partial class MainWindow : Window
 
         root.Children.Add(preview);
 
-        var meta = new System.Windows.Controls.Grid { Margin = new Thickness(12, 10, 12, 12) };
-        meta.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
-        meta.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
-        meta.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
+        // ---------- Info row ----------
+        var info = new System.Windows.Controls.Grid { Margin = new Thickness(13, 11, 10, 12) };
+        info.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        info.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
 
-        var title = new System.Windows.Controls.TextBlock { Text = FriendlyClipName(clip), Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF4, 0xF4, 0xF5)), FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-        meta.Children.Add(title);
+        var textCol = new System.Windows.Controls.StackPanel();
 
-        var subtitle = new System.Windows.Controls.TextBlock { Text = $"{FormatSize(clip.Length)} · {clip.LastWriteTime:dd.MM.yyyy HH:mm}", Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA1, 0xA1, 0xAA)), FontSize = 11, Margin = new Thickness(0, 4, 0, 0) };
-        System.Windows.Controls.Grid.SetRow(subtitle, 1);
-        meta.Children.Add(subtitle);
+        var titleGrid = new System.Windows.Controls.Grid();
+        var titleText = new System.Windows.Controls.TextBlock
+        {
+            Text = ClipTitle(clip, gameName),
+            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF2, 0xF3, 0xF5)),
+            FontSize = 14,
+            FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = System.Windows.VerticalAlignment.Center
+        };
+        var renameBox = new System.Windows.Controls.TextBox
+        {
+            Text = titleText.Text,
+            Visibility = Visibility.Collapsed,
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+            Height = 30,
+            VerticalContentAlignment = System.Windows.VerticalAlignment.Center
+        };
+        titleGrid.Children.Add(titleText);
+        titleGrid.Children.Add(renameBox);
+        textCol.Children.Add(titleGrid);
 
-        var actions = new System.Windows.Controls.Grid { Margin = new Thickness(0, 10, 0, 0) };
-        actions.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        actions.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        actions.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
-        System.Windows.Controls.Grid.SetRow(actions, 2);
+        var metaText = new System.Windows.Controls.TextBlock
+        {
+            Text = $"{RelativeDay(clip.LastWriteTime)} · {FormatSize(clip.Length)}",
+            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8B, 0x90, 0x9A)),
+            FontSize = 12,
+            Margin = new Thickness(0, 4, 0, 0)
+        };
+        textCol.Children.Add(metaText);
 
-        var editBtn = MakeSmallActionButton("Bearbeiten");
-        editBtn.Margin = new Thickness(0, 0, 6, 0);
-        editBtn.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
-        editBtn.Click += (_, _) => OpenClipEditor(clip.FullName);
+        System.Windows.Controls.Grid.SetColumn(textCol, 0);
+        info.Children.Add(textCol);
 
-        var discordBtn = MakeSmallActionButton("Discord");
-        discordBtn.Margin = new Thickness(0, 0, 6, 0);
-        discordBtn.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
+        // ---------- Actions: Discord + ⋯ ----------
+        var actions = new System.Windows.Controls.StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            VerticalAlignment = System.Windows.VerticalAlignment.Top,
+            Margin = new Thickness(6, -5, 0, 0)
+        };
+        System.Windows.Controls.Grid.SetColumn(actions, 1);
+
+        var discordBtn = MakeCardIconButton("IcoDiscord", "Für Discord exportieren");
         discordBtn.Click += async (_, _) => await QuickDiscordExportAsync(clip.FullName, 10);
-
-        var folderBtn = MakeSmallActionButton("Ordner");
-        folderBtn.MinWidth = 72;
-        folderBtn.Click += (_, _) => { try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{clip.FullName}\"") { UseShellExecute = true }); } catch { } };
-
-        System.Windows.Controls.Grid.SetColumn(editBtn, 0);
-        System.Windows.Controls.Grid.SetColumn(discordBtn, 1);
-        System.Windows.Controls.Grid.SetColumn(folderBtn, 2);
-        actions.Children.Add(editBtn);
         actions.Children.Add(discordBtn);
-        actions.Children.Add(folderBtn);
-        meta.Children.Add(actions);
 
-        root.Children.Add(meta);
+        var menuBtn = MakeCardIconButton(null, "Weitere Aktionen");
+        menuBtn.Content = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse("M5 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm7 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm7 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"),
+            Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8B, 0x90, 0x9A)),
+            Width = 16,
+            Height = 16,
+            Stretch = Stretch.Uniform
+        };
+        var menu = BuildClipMenu(clip, gameName, titleText, renameBox);
+        menuBtn.Click += (_, e) =>
+        {
+            menu.PlacementTarget = menuBtn;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            menu.IsOpen = true;
+            e.Handled = true;
+        };
+        actions.Children.Add(menuBtn);
+        info.Children.Add(actions);
+
+        root.Children.Add(info);
         card.Child = root;
 
+        // 16:9 preview follows card width
+        card.SizeChanged += (_, _) =>
+        {
+            double w = card.ActualWidth;
+            if (w > 0) preview.Height = Math.Max(120, w * 9.0 / 16.0);
+        };
+
+        // ---------- Rename commit ----------
+        bool renameDone = false;
+        void CommitRename()
+        {
+            if (renameDone) return;
+            renameDone = true;
+            string v = renameBox.Text.Trim();
+            if (v.Length > 0 && !string.Equals(v, titleText.Text, StringComparison.Ordinal))
+            {
+                try
+                {
+                    var meta = ClipMetadata.TryReadForVideo(clip.FullName) ?? new ClipMetadata { Game = gameName };
+                    meta.Title = v;
+                    ClipMetadata.WriteForVideo(clip.FullName, meta);
+                }
+                catch { }
+            }
+            RefreshClips();
+        }
+        renameBox.KeyDown += (_, ke) =>
+        {
+            if (ke.Key == System.Windows.Input.Key.Enter)
+            {
+                ke.Handled = true;
+                CommitRename();
+            }
+            else if (ke.Key == System.Windows.Input.Key.Escape)
+            {
+                renameDone = true;
+                renameBox.Visibility = Visibility.Collapsed;
+                titleText.Visibility = Visibility.Visible;
+            }
+        };
+        renameBox.LostFocus += (_, _) => CommitRename();
+
+        // ---------- Hover preview / scrub ----------
         BitmapSource? spriteSource = null;
         int frameCount = 10;
+
+        preview.MouseEnter += (_, _) =>
+        {
+            playOverlay.Visibility = Visibility.Visible;
+            playOverlay.BeginAnimation(OpacityProperty,
+                new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150)));
+        };
+        preview.MouseLeave += (_, _) =>
+        {
+            var fade = new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(150));
+            fade.Completed += (_, _) => playOverlay.Visibility = Visibility.Collapsed;
+            playOverlay.BeginAnimation(OpacityProperty, fade);
+            spriteImage.Visibility = Visibility.Collapsed;
+            posterImage.Opacity = 1;
+            progressHost.Visibility = Visibility.Collapsed;
+            progressFill.Width = 0;
+        };
 
         preview.MouseMove += (s, e) =>
         {
@@ -525,19 +730,14 @@ public partial class MainWindow : Window
             progressFill.Width = Math.Max(0, preview.ActualWidth * ratio);
         };
 
-        preview.MouseLeave += (_, _) =>
-        {
-            spriteImage.Visibility = Visibility.Collapsed;
-            posterImage.Opacity = 1;
-            progressHost.Visibility = Visibility.Collapsed;
-            progressFill.Width = 0;
-        };
-
         preview.Cursor = System.Windows.Input.Cursors.Hand;
-        preview.MouseLeftButtonUp += (_, e) =>
+
+        // Click anywhere on the card opens the editor (buttons/textboxes handle their own input)
+        card.MouseLeftButtonUp += (_, e) =>
         {
-            if (e.ChangedButton == System.Windows.Input.MouseButton.Left)
-                OpenClipEditor(clip.FullName);
+            if (renameBox.Visibility == Visibility.Visible) return;
+            if (e.OriginalSource is DependencyObject d && IsInteractiveAncestor(d)) return;
+            OpenClipEditor(clip.FullName);
         };
 
         _ = LoadThumbsAsync(clip.FullName, posterImage, durationBadge, info =>
@@ -561,28 +761,6 @@ public partial class MainWindow : Window
         return card;
     }
 
-    private static System.Windows.Controls.Button MakeSmallActionButton(string text)
-    {
-        var btn = new System.Windows.Controls.Button
-        {
-            Content = text,
-            Height = 30,
-            Padding = new Thickness(8, 0, 8, 0),
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
-            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF4, 0xF4, 0xF5)),
-            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)),
-            BorderThickness = new Thickness(1),
-            Cursor = System.Windows.Input.Cursors.Hand,
-            FontSize = 12,
-            HorizontalContentAlignment = System.Windows.HorizontalAlignment.Center,
-            VerticalContentAlignment = VerticalAlignment.Center
-        };
-        btn.Resources[typeof(System.Windows.Controls.Border)] = new Style(typeof(System.Windows.Controls.Border))
-        {
-            Setters = { new Setter(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(6)) }
-        };
-        return btn;
-    }
 
     private async Task LoadThumbsAsync(string videoPath, System.Windows.Controls.Image posterImage, System.Windows.Controls.Border durationBadge, Action<ClipThumbInfo> onReady)
     {
@@ -622,10 +800,159 @@ public partial class MainWindow : Window
 
     private static string FormatSize(long bytes)
     {
+        var ci = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
         double mb = bytes / 1024.0 / 1024.0;
-        if (mb >= 1024) return $"{mb / 1024:0.#} GB";
-        return $"{mb:0.#} MB";
+        if (mb >= 1024) return $"{(mb / 1024).ToString("0.#", ci)} GB";
+        return $"{mb.ToString("0.#", ci)} MB";
     }
+
+    private static string ResolutionShort(string res) => res switch
+    {
+        "3840x2160" => "4K",
+        "2560x1440" => "1440p",
+        "1920x1080" => "1080p",
+        "1280x720" => "720p",
+        _ => res.Replace("x", "p")
+    };
+
+    private static string RelativeDay(DateTime dt)
+    {
+        var today = DateTime.Now.Date;
+        if (dt.Date == today) return "Heute";
+        if (dt.Date == today.AddDays(-1)) return "Gestern";
+        return dt.ToString("dd.MM.yyyy");
+    }
+
+    private static string DefaultClipTitle(FileInfo clip, string gameName)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(
+            clip.Name, @"OpenReplay_(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})");
+        string t = m.Success
+            ? $"{m.Groups[4].Value}:{m.Groups[5].Value}:{m.Groups[6].Value}"
+            : clip.LastWriteTime.ToString("HH:mm:ss");
+        string g = string.IsNullOrWhiteSpace(gameName) ? "Desktop" : gameName;
+        return $"{g} · {t}";
+    }
+
+    private string ClipTitle(FileInfo clip, string gameName)
+    {
+        var meta = ClipMetadata.TryReadForVideo(clip.FullName);
+        return !string.IsNullOrWhiteSpace(meta?.Title) ? meta!.Title! : DefaultClipTitle(clip, gameName);
+    }
+
+    private static bool IsInteractiveAncestor(DependencyObject d)
+    {
+        DependencyObject? cur = d;
+        while (cur != null)
+        {
+            if (cur is System.Windows.Controls.Primitives.ButtonBase
+                or System.Windows.Controls.TextBox
+                or System.Windows.Controls.MenuItem
+                or System.Windows.Controls.ContextMenu)
+                return true;
+            cur = cur is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(cur)
+                : LogicalTreeHelper.GetParent(cur);
+        }
+        return false;
+    }
+
+    private static System.Windows.Controls.Button MakeCardIconButton(string? geometryKey, string tip)
+    {
+        var b = new System.Windows.Controls.Button
+        {
+            Width = 30,
+            Height = 30,
+            Margin = new Thickness(2, 0, 0, 0),
+            Background = System.Windows.Media.Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            ToolTip = tip,
+            FocusVisualStyle = null,
+            Style = System.Windows.Application.Current?.TryFindResource("IconGhostButton") as Style
+        };
+        if (geometryKey != null && System.Windows.Application.Current?.TryFindResource(geometryKey) is Geometry g)
+        {
+            var path = new System.Windows.Shapes.Path
+            {
+                Data = g,
+                Width = 16,
+                Height = 16,
+                Stretch = Stretch.Uniform,
+                VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+            };
+            path.SetBinding(System.Windows.Shapes.Path.StrokeProperty, new System.Windows.Data.Binding("Foreground")
+            {
+                RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(System.Windows.Controls.Button), 1)
+            });
+            b.Content = path;
+        }
+        return b;
+    }
+
+    private System.Windows.Controls.ContextMenu BuildClipMenu(
+        FileInfo clip, string gameName,
+        System.Windows.Controls.TextBlock titleText,
+        System.Windows.Controls.TextBox renameBox)
+    {
+        var menu = new System.Windows.Controls.ContextMenu();
+
+        var open = new System.Windows.Controls.MenuItem { Header = "Ordner öffnen" };
+        open.Click += (_, _) =>
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{clip.FullName}\"") { UseShellExecute = true });
+            }
+            catch { }
+        };
+
+        var rename = new System.Windows.Controls.MenuItem { Header = "Umbenennen" };
+        rename.Click += (_, _) =>
+        {
+            renameBox.Text = titleText.Text;
+            titleText.Visibility = Visibility.Collapsed;
+            renameBox.Visibility = Visibility.Visible;
+            renameBox.Focus();
+            renameBox.SelectAll();
+        };
+
+        var delete = new System.Windows.Controls.MenuItem
+        {
+            Header = "Löschen",
+            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0x6B, 0x6D))
+        };
+        delete.Click += async (_, _) => await DeleteClipAsync(clip);
+
+        menu.Items.Add(open);
+        menu.Items.Add(rename);
+        menu.Items.Add(delete);
+        return menu;
+    }
+
+    private async Task DeleteClipAsync(FileInfo clip)
+    {
+        var result = System.Windows.MessageBox.Show(this,
+            $"„{clip.Name}“ wirklich löschen?\n\nDie Videodatei und die Clip-Metadaten werden entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
+            "Clip löschen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (result != MessageBoxResult.Yes) return;
+
+        try
+        {
+            if (File.Exists(clip.FullName)) File.Delete(clip.FullName);
+            string json = ClipMetadata.SidecarPathForVideo(clip.FullName);
+            if (File.Exists(json)) File.Delete(json);
+            _toast?.ShowToast("Clip gelöscht", "Der Clip wurde entfernt.", _cfg, force: false, success: true);
+        }
+        catch (Exception ex)
+        {
+            _toast?.ShowToast("Löschen fehlgeschlagen", ex.Message, _cfg, force: true, success: false);
+        }
+        RefreshClips();
+        await Task.CompletedTask;
+    }
+
 
     private static string FormatDuration(double seconds)
     {
@@ -647,8 +974,8 @@ public partial class MainWindow : Window
         // MainWindow is intentionally solid/native; Liquid Glass applies to Overlay/Toast.
         // Keep method for API compatibility with App/MainWindow event wiring.
         if (RootBorder == null) return;
-        RootBorder.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x18, 0x18, 0x1B));
-        RootBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF));
+        RootBorder.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0E, 0x0F, 0x12));
+        RootBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1B, 0x1E, 0x26));
     }
 
     private void OpenClipEditor(string path)

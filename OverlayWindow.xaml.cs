@@ -453,10 +453,10 @@ public partial class OverlayWindow : Window
     private static void StyleQuickToggle(System.Windows.Controls.Button btn, bool active)
     {
         btn.Background = new SolidColorBrush(active
-            ? System.Windows.Media.Color.FromArgb(0x26, 0x10, 0xB9, 0x81)
+            ? System.Windows.Media.Color.FromArgb(0x26, 0x19, 0xC3, 0x7D)
             : System.Windows.Media.Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF));
         btn.BorderBrush = new SolidColorBrush(active
-            ? System.Windows.Media.Color.FromArgb(0x55, 0x10, 0xB9, 0x81)
+            ? System.Windows.Media.Color.FromArgb(0x55, 0x19, 0xC3, 0x7D)
             : System.Windows.Media.Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
     }
 
@@ -487,7 +487,7 @@ public partial class OverlayWindow : Window
 
         if (buffering)
         {
-            StatusDot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x10, 0xB9, 0x81));
+            StatusDot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0x4D, 0x4F));
             HudStatus.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x9C, 0xA3, 0xAF));
             UpdateHudBadge();
             HudStatus.ToolTip = s;
@@ -511,7 +511,7 @@ public partial class OverlayWindow : Window
         }
         else if (failed)
         {
-            StatusDot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xEF, 0x44, 0x44));
+            StatusDot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0x4D, 0x4F));
             HudStatus.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFC, 0xA5, 0xA5));
             HudStatus.Text = "Aufnahmefehler";
             HudStatus.ToolTip = s; // full details on hover, no layout blow-up

@@ -92,6 +92,19 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Global: WPF's default dashed keyboard-focus adorner clashes with our custom
+        // hover/active states. Kill it for every control/window (local value wins over
+        // theme/style setters, including dynamically created clip cards and filter pills).
+        EventManager.RegisterClassHandler(
+            typeof(FrameworkElement),
+            UIElement.PreviewGotKeyboardFocusEvent,
+            new System.Windows.Input.KeyboardFocusChangedEventHandler((_, args) =>
+            {
+                if (args.NewFocus is FrameworkElement fe && fe.FocusVisualStyle is not null)
+                    fe.FocusVisualStyle = null;
+            }));
+
         CleanupOrphanFfmpegProcesses();
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         DispatcherUnhandledException += (_, ex) => { Log(ex.Exception); ex.Handled = true; };
@@ -151,6 +164,79 @@ public partial class App : System.Windows.Application
         _ = RestartRecorder();
         _main.Show(); // flagship window on launch; closing hides to tray
         _overlay.FadeIn(); // show overlay so settings are immediately accessible
+        _ = CheckForUpdatesOnStartupAsync();
+    }
+
+    private bool _updateBusy;
+
+    private async Task CheckForUpdatesOnStartupAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(8));
+            if (_exiting || !_cfg.AutoUpdateEnabled) return;
+            await CheckForUpdatesAsync(manual: false);
+        }
+        catch (Exception ex) { Log(ex); }
+    }
+
+    private async Task CheckForUpdatesAsync(bool manual)
+    {
+        if (_updateBusy) return;
+        _updateBusy = true;
+        try
+        {
+            var info = await Updater.CheckAsync();
+            if (info == null)
+            {
+                if (manual)
+                    Dispatcher.Invoke(() => _toast?.ShowSuccess("Keine Updates", $"OpenReplay v{Updater.CurrentVersionString} ist aktuell.", _cfg, force: false));
+                return;
+            }
+
+            Dispatcher.Invoke(() =>
+            {
+                string mb = info.Size > 0 ? $" ({info.Size / 1024.0 / 1024.0:0.#} MB)" : "";
+                _toast?.ShowWarning(
+                    $"Update verfügbar: v{info.VersionString}",
+                    $"Neue Version für OpenReplay{mb}. Jetzt installieren und neu starten?",
+                    _cfg, force: true,
+                    action: new ToastAction("Jetzt aktualisieren",
+                        () => InstallUpdateAsync(info), null),
+                    durationMs: 20000);
+            });
+        }
+        catch (Exception ex)
+        {
+            Log(ex);
+            if (manual)
+                Dispatcher.Invoke(() => _toast?.ShowError("Update-Prüfung fehlgeschlagen", ex.Message, _cfg, force: true));
+        }
+        finally { _updateBusy = false; }
+    }
+
+    private async Task InstallUpdateAsync(Updater.UpdateInfo info)
+    {
+        if (_exiting) return;
+        try
+        {
+            Dispatcher.Invoke(() => _toast?.ShowSuccess("Update wird heruntergeladen…", $"OpenReplay v{info.VersionString}", _cfg, force: true, durationMs: 10000));
+
+            string zipPath = await Updater.DownloadAsync(info);
+            string stagingRoot = Updater.ExtractStaging(zipPath, info.VersionString);
+
+            Updater.BeginInstallAndRelaunch(stagingRoot);
+            Updater.Log("update staged, exiting for helper");
+
+            await Task.Delay(800);
+            Dispatcher.Invoke(ExitApp);
+        }
+        catch (Exception ex)
+        {
+            Log(ex);
+            Updater.Log("install failed: " + ex);
+            Dispatcher.Invoke(() => _toast?.ShowError("Update fehlgeschlagen", ex.Message, _cfg, force: true, durationMs: 8000));
+        }
     }
 
     private async Task ApplySettings(bool restart)
@@ -382,9 +468,11 @@ public partial class App : System.Windows.Application
         overlayItem.Click += (_, _) => Dispatcher.Invoke(ToggleOverlay);
         var folder = new Forms.ToolStripMenuItem("Open Clips Folder");
         folder.Click += (_, _) => global::OpenReplay.MainWindow.OpenFolder(_cfg.OutputFolder);
+        var updates = new Forms.ToolStripMenuItem("Nach Updates suchen");
+        updates.Click += async (_, _) => await CheckForUpdatesAsync(manual: true);
         var exit = new Forms.ToolStripMenuItem("Exit");
         exit.Click += (_, _) => ExitApp();
-        menu.Items.AddRange(new Forms.ToolStripItem[] { open, save, _pauseItem, overlayItem, folder, exit });
+        menu.Items.AddRange(new Forms.ToolStripItem[] { open, save, _pauseItem, overlayItem, folder, updates, exit });
 
         _tray = new Forms.NotifyIcon
         {

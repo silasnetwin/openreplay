@@ -5,7 +5,7 @@
         Background="Transparent" Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
         ShowActivated="False" Focusable="False" Title="OpenReplay HUD">
     <Grid x:Name="RootGrid" Margin="18">
-        <Border x:Name="CardBorderEl" CornerRadius="16" Background="#F2141418" BorderBrush="#33FFFFFF" BorderThickness="1" Padding="16,14">
+        <Border x:Name="CardBorderEl" CornerRadius="16" Background="#F216181D" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="16,14">
             <Border.Effect>
                 <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="6" Opacity="0.6"/>
             </Border.Effect>
@@ -27,7 +27,7 @@
                     <!-- Col 0: status/title -->
                     <StackPanel x:Name="StatusPanel" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border x:Name="StatusDot" Width="8" Height="8" CornerRadius="4" Margin="0,0,8,0" VerticalAlignment="Center" Background="#10B981"/>
+                            <Border x:Name="StatusDot" Width="8" Height="8" CornerRadius="4" Margin="0,0,8,0" VerticalAlignment="Center" Background="#FF4D4F"/>
                             <TextBlock x:Name="HudTitleText" Text="OpenReplay HUD" FontSize="13" FontWeight="SemiBold" Foreground="White"
                                        FontFamily="Segoe UI Variable Display, Segoe UI" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
@@ -145,7 +145,7 @@
                     </StackPanel>
 
                     <Button x:Name="HudSaveBtn" Grid.Column="1" Height="36" Padding="14,0" Cursor="Hand"
-                            Background="#10B981" BorderThickness="0" Foreground="White" FontFamily="Segoe UI Variable Text, Segoe UI">
+                            Background="#19C37D" BorderThickness="0" Foreground="#052018" FontWeight="SemiBold" FontFamily="Segoe UI Variable Text, Segoe UI">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9">
@@ -153,10 +153,10 @@
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="#059669"/>
+                                        <Setter TargetName="Bd" Property="Background" Value="#27D18C"/>
                                     </Trigger>
                                     <Trigger Property="IsPressed" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="#047857"/>
+                                        <Setter TargetName="Bd" Property="Background" Value="#12A568"/>
                                     </Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>

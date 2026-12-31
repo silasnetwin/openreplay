@@ -110,6 +110,7 @@ public sealed class Config
     public double HudOpacity { get; set; } = 0.94;
     public bool Sound { get; set; } = true;
     public bool ToastEnabled { get; set; } = true; // TODO: Set default back to true before final GitHub release
+    public bool AutoUpdateEnabled { get; set; } = true;
     public bool HideOverlayFromCapture { get; set; } = false;
     public string ToastPosition { get; set; } = "TopRight"; // TopRight|BottomRight|BottomLeft|TopCenter
     public bool HasOverlayPos { get; set; }

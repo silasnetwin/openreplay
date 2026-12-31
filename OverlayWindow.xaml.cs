@@ -648,14 +648,15 @@ internal sealed class SnapTargetsWindow : Window
 
     private static Border MakeSlot(double w, double h)
     {
-        // inner pill gives a clean "slot" feel (like placement targets)
-        var inner = new Border
+        // One solid pill with a small center dot - fully filled, no hollow outline look.
+        var dot = new Border
         {
-            CornerRadius = new CornerRadius(Math.Min(w, h) / 2),
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
-            Margin = new Thickness(6),
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
-            VerticalAlignment = System.Windows.VerticalAlignment.Stretch
+            Width = 10,
+            Height = 10,
+            CornerRadius = new CornerRadius(5),
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8B, 0x90, 0x9A)),
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = System.Windows.VerticalAlignment.Center
         };
 
         return new Border
@@ -663,14 +664,14 @@ internal sealed class SnapTargetsWindow : Window
             Width = w,
             Height = h,
             CornerRadius = new CornerRadius(Math.Min(w, h) / 2),
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)),
-            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)),
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xE6, 0x2A, 0x2F, 0x38)),
+            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xFF, 0x3A, 0x41, 0x50)),
             BorderThickness = new Thickness(1),
-            Child = inner,
+            Child = dot,
             RenderTransformOrigin = new System.Windows.Point(0.5, 0.5),
             RenderTransform = new ScaleTransform(1, 1),
             SnapsToDevicePixels = true,
-            Opacity = 0.92
+            Opacity = 1.0
         };
     }
 
@@ -710,23 +711,23 @@ internal sealed class SnapTargetsWindow : Window
 
     private static void SetState(Border box, bool active)
     {
-        var inner = box.Child as Border;
+        var dot = box.Child as Border;
         if (active)
         {
-            box.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0x59, 0xA7, 0xF7));
-            box.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xD8, 0x8C, 0xC2, 0xFF));
-            box.BorderThickness = new Thickness(1.5);
+            box.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x19, 0xC3, 0x7D));
+            box.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x19, 0xC3, 0x7D));
+            box.BorderThickness = new Thickness(1);
             box.Opacity = 1.0;
-            if (inner != null) inner.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x38, 0x8C, 0xC2, 0xFF));
-            if (box.RenderTransform is ScaleTransform st) { st.ScaleX = 1.12; st.ScaleY = 1.12; }
+            if (dot != null) dot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x05, 0x20, 0x18));
+            if (box.RenderTransform is ScaleTransform st) { st.ScaleX = 1.08; st.ScaleY = 1.08; }
         }
         else
         {
-            box.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
-            box.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF));
+            box.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xE6, 0x2A, 0x2F, 0x38));
+            box.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xFF, 0x3A, 0x41, 0x50));
             box.BorderThickness = new Thickness(1);
-            box.Opacity = 0.92;
-            if (inner != null) inner.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
+            box.Opacity = 1.0;
+            if (dot != null) dot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8B, 0x90, 0x9A));
             if (box.RenderTransform is ScaleTransform st) { st.ScaleX = 1.0; st.ScaleY = 1.0; }
         }
     }

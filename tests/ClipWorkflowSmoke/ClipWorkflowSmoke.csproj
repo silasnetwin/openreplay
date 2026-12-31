@@ -10,6 +10,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="../../Assets/icon.ico" Link="Assets/icon.ico" />
     <ProjectReference Include="../../OpenReplay.csproj" />
   </ItemGroup>
 </Project>

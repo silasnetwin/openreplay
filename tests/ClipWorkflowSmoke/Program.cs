@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -20,6 +21,9 @@ internal static class Program
     private static int Main()
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var placeholderIcon = Geometry.Parse("M0,0 L1,1");
+        foreach (string key in new[] { "IcoMaximize", "IcoRestore", "IcoClose", "IcoPlay", "IcoVolume" })
+            app.Resources[key] = placeholderIcon;
         int exitCode = 1;
         app.Startup += async (_, _) =>
         {
@@ -29,7 +33,7 @@ internal static class Program
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine($"FAIL clip workflow: {ex.Message}");
+                Console.Error.WriteLine($"FAIL clip workflow: {ex}");
                 exitCode = 1;
             }
             finally
@@ -155,6 +159,7 @@ internal static class Program
                 throw new InvalidOperationException("Discord export exceeded 10 MB.");
             Console.WriteLine($"PASS Discord export ({discordInfo.DurationSeconds:0.00}s, {new FileInfo(discordPath).Length / 1024.0 / 1024.0:0.00} MB)");
 
+            await VerifyEditorMaximizeAsync(discordPath, clips, target);
             Console.WriteLine("CLIP WORKFLOW SMOKE PASS");
             return 0;
         }
@@ -220,6 +225,41 @@ internal static class Program
             throw new InvalidOperationException("Clip library delete did not remove the renamed clip and sidecar.");
 
         Console.WriteLine("PASS clip library ordering, temp filtering, rename, and delete");
+    }
+
+    private static async Task VerifyEditorMaximizeAsync(string videoPath, string outputFolder, Window owner)
+    {
+        var editor = new ClipEditorWindow(videoPath, outputFolder);
+        try
+        {
+            editor.Owner = owner;
+            editor.ShowInTaskbar = false;
+            editor.ShowActivated = false;
+            editor.Show();
+            await editor.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+
+            var button = editor.FindName("MaximizeBtn") as Button
+                ?? throw new InvalidOperationException("Clip editor maximize button was not found.");
+            if (editor.WindowState != WindowState.Normal ||
+                AutomationProperties.GetName(button) != "Maximieren")
+                throw new InvalidOperationException("Clip editor did not start in its normal, maximizable state.");
+
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (editor.WindowState != WindowState.Maximized ||
+                AutomationProperties.GetName(button) != "Wiederherstellen")
+                throw new InvalidOperationException("Clip editor maximize action did not maximize and relabel the button.");
+
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (editor.WindowState != WindowState.Normal ||
+                AutomationProperties.GetName(button) != "Maximieren")
+                throw new InvalidOperationException("Clip editor restore action did not restore the normal state.");
+
+            Console.WriteLine("PASS clip editor maximize and restore actions");
+        }
+        finally
+        {
+            editor.Close();
+        }
     }
 
     private static Window CreateCaptureWindow(string title)

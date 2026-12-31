@@ -15,7 +15,7 @@
         </Grid.RowDefinitions>
 
         <!-- Title bar -->
-        <Border Grid.Row="0" Background="#000000" BorderBrush="#24FFFFFF" BorderThickness="0,0,0,1">
+            <Border Grid.Row="0" Background="#000000" BorderBrush="#24FFFFFF" BorderThickness="0,0,0,1">
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -24,6 +24,12 @@
             <TextBlock x:Name="TitleText" Text="Clip bearbeiten" VerticalAlignment="Center" Margin="14,0,0,0"
                        Foreground="#F4F4F5" FontFamily="Inter, Inter Variable, Segoe UI Variable Display, Segoe UI" FontSize="13" FontWeight="SemiBold"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
+                <Button x:Name="MaximizeBtn" Width="46" Height="38" Background="Transparent" Foreground="#F4F4F5"
+                        BorderThickness="0" AutomationProperties.Name="Maximieren" ToolTip="Fenster maximieren">
+                    <Path x:Name="MaximizeIcon" Data="{StaticResource IcoMaximize}" Stroke="#F4F4F5" StrokeThickness="1.5"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                          Fill="Transparent" Width="13" Height="13" Stretch="Uniform"/>
+                </Button>
                 <Button x:Name="CloseBtn" Width="46" Height="38" Background="Transparent" Foreground="#F4F4F5" BorderThickness="0" AutomationProperties.Name="Schließen">
                         <Path Data="{StaticResource IcoClose}" Stroke="#F4F4F5" StrokeThickness="1.6" StrokeStartLineCap="Round" Width="10" Height="10" Stretch="Uniform"/>
                     </Button>

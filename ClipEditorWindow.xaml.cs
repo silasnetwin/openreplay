@@ -35,6 +35,12 @@ public partial class ClipEditorWindow : Window
         InitializeComponent();
 
         TitleText.Text = $"Clip bearbeiten – {Path.GetFileName(inputPath)}";
+        MaximizeBtn.Click += (_, _) => ToggleMaximize();
+        MaximizeBtn.MouseEnter += (_, _) => MaximizeBtn.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x26, 0x26, 0x28));
+        MaximizeBtn.MouseLeave += (_, _) => MaximizeBtn.Background = System.Windows.Media.Brushes.Transparent;
+        StateChanged += (_, _) => SyncMaximizeButton();
+        SyncMaximizeButton();
+
         CloseBtn.Click += (_, _) => Close();
         CloseBtn.MouseEnter += (_, _) => { CloseBtn.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xC4, 0x2B, 0x1C)); CloseBtn.Foreground = System.Windows.Media.Brushes.White; };
         CloseBtn.MouseLeave += (_, _) => { CloseBtn.Background = System.Windows.Media.Brushes.Transparent; CloseBtn.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF4, 0xF4, 0xF5)); };
@@ -94,6 +100,22 @@ public partial class ClipEditorWindow : Window
 
         LoadFilmstrip();
         LoadVideo();
+    }
+
+    private void ToggleMaximize()
+    {
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    private void SyncMaximizeButton()
+    {
+        bool maximized = WindowState == WindowState.Maximized;
+        MaximizeIcon.Data = (Geometry)FindResource(maximized ? "IcoRestore" : "IcoMaximize");
+        string label = maximized ? "Wiederherstellen" : "Maximieren";
+        AutomationProperties.SetName(MaximizeBtn, label);
+        MaximizeBtn.ToolTip = maximized ? "Fenster wiederherstellen" : "Fenster maximieren";
     }
 
     private void StopPlayback()

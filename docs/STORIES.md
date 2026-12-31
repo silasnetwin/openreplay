@@ -7,6 +7,7 @@ As a player, I can move through a clip, choose a cut range, and understand the p
 Status: done — the capture-to-export smoke test passes with a synthetic window and files isolated under `%TEMP%`.
 
 Acceptance:
+- The clip editor can maximize and restore from its title bar while keeping the preview usable.
 - Once the buffer is full, a saved replay matches the configured buffer duration within half a second; it must not include an extra full segment.
 - There is one timeline for seeking and trimming, with the current time, total duration, quarter-time marks, and selected range visible.
 - Clicking the timeline seeks; larger green start and end handles are draggable and keyboard-adjustable. A focused handle has a visible focus ring, and the playhead stays visually distinct from both handles.

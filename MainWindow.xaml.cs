@@ -11,16 +11,11 @@ public partial class MainWindow : Window
     private readonly Config _cfg;
     private ToastWindow? _toast;
     private bool _loadingSettings;
-    private readonly List<ClipEntry> _allClips = new();
+    private readonly ClipLibraryService _clipLibrary = new();
+    private readonly List<ClipLibraryEntry> _allClips = new();
     private string _selectedGameFilter = "Alle";
     private string _clipSearchText = "";
     private string _sortMode = "newest";
-
-    private sealed class ClipEntry
-    {
-        public FileInfo File { get; init; } = null!;
-        public string Game { get; init; } = "Desktop";
-    }
 
     public MainWindow(Config cfg)
     {
@@ -335,22 +330,7 @@ public partial class MainWindow : Window
         if (ClipListPanel == null || EmptyStatePanel == null) return;
 
         _allClips.Clear();
-        try
-        {
-            if (Directory.Exists(_cfg.OutputFolder))
-            {
-                var clips = Directory.EnumerateFiles(_cfg.OutputFolder, "*.mp4")
-                    .Where(p => !p.EndsWith(".tmp.mp4", StringComparison.OrdinalIgnoreCase)
-                             && !Path.GetFileName(p).Contains(".tmp", StringComparison.OrdinalIgnoreCase))
-                    .Select(p => new FileInfo(p))
-                    .OrderByDescending(f => f.LastWriteTimeUtc)
-                    .Take(60)
-                    .ToList();
-
-                foreach (var clip in clips)
-                    _allClips.Add(new ClipEntry { File = clip, Game = GameDetector.ResolveGameForClip(clip.FullName) });
-            }
-        }
+        try { _allClips.AddRange(_clipLibrary.List(_cfg.OutputFolder)); }
         catch { }
 
         BuildGameFilterPills();
@@ -443,7 +423,7 @@ public partial class MainWindow : Window
         ClipListPanel.Children.Clear();
 
         string q = (_clipSearchText ?? "").Trim();
-        IEnumerable<ClipEntry> filtered = _allClips;
+        IEnumerable<ClipLibraryEntry> filtered = _allClips;
         if (!string.Equals(_selectedGameFilter, "Alle", StringComparison.OrdinalIgnoreCase))
             filtered = filtered.Where(c => string.Equals(c.Game, _selectedGameFilter, StringComparison.OrdinalIgnoreCase));
 
@@ -1289,13 +1269,12 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog() != true) return;
         string v = (input?.Text ?? "").Trim();
         if (v.Length == 0 || string.Equals(v, currentTitle, StringComparison.Ordinal)) return;
-        try
+        try { _clipLibrary.Rename(clip.FullName, gameName, v); }
+        catch (Exception ex)
         {
-            var meta = ClipMetadata.TryReadForVideo(clip.FullName) ?? new ClipMetadata { Game = gameName };
-            meta.Title = v;
-            ClipMetadata.WriteForVideo(clip.FullName, meta);
+            _toast?.ShowError("Clip konnte nicht umbenannt werden", ex.Message, _cfg, force: true);
+            return;
         }
-        catch { }
         RefreshClips();
     }
 
@@ -1309,9 +1288,7 @@ public partial class MainWindow : Window
 
         try
         {
-            if (File.Exists(clip.FullName)) File.Delete(clip.FullName);
-            string json = ClipMetadata.SidecarPathForVideo(clip.FullName);
-            if (File.Exists(json)) File.Delete(json);
+            _clipLibrary.Delete(clip.FullName);
             _toast?.ShowToast("Clip gelöscht", "Der Clip wurde entfernt.", _cfg, force: false, success: true);
         }
         catch (Exception ex)

@@ -56,6 +56,7 @@ internal static class Program
         string segments = Path.Combine(root, "segments");
         string clips = Path.Combine(root, "clips");
         Directory.CreateDirectory(root);
+        VerifyClipLibrary(Path.Combine(root, "library"));
 
         string title = "OpenReplayCaptureTest-" + Guid.NewGuid().ToString("N")[..8];
         var target = CreateCaptureWindow(title);
@@ -184,6 +185,41 @@ internal static class Program
             int.Parse(duration.Groups[2].Value, CultureInfo.InvariantCulture) * 60 +
             double.Parse(duration.Groups[3].Value, CultureInfo.InvariantCulture);
         return (seconds, int.Parse(frames.Groups[1].Value, CultureInfo.InvariantCulture), audioStreams);
+    }
+
+    private static void VerifyClipLibrary(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        string older = Path.Combine(folder, "clip-older.mp4");
+        string newer = Path.Combine(folder, "clip-newer.mp4");
+        string temporary = Path.Combine(folder, "clip.tmp.mp4");
+        File.WriteAllBytes(older, [1]);
+        File.WriteAllBytes(newer, [2]);
+        File.WriteAllBytes(temporary, [3]);
+        File.SetLastWriteTimeUtc(older, DateTime.UtcNow.AddMinutes(-2));
+        File.SetLastWriteTimeUtc(newer, DateTime.UtcNow);
+        ClipMetadata.WriteForVideo(older, new ClipMetadata { Game = "Desktop", Title = "Old" });
+        ClipMetadata.WriteForVideo(newer, new ClipMetadata { Game = "Minecraft", Title = "Original" });
+
+        var library = new ClipLibraryService();
+        var listed = library.List(folder);
+        if (listed.Count != 2 || listed[0].File.FullName != newer || listed[0].Game != "Minecraft")
+            throw new InvalidOperationException("Clip library did not filter temp files or order/read metadata correctly.");
+        if (library.List(folder, limit: 1).Count != 1)
+            throw new InvalidOperationException("Clip library limit was not applied.");
+
+        library.Rename(newer, "Desktop", "Renamed");
+        if (ClipMetadata.TryReadForVideo(newer)?.Title != "Renamed")
+            throw new InvalidOperationException("Clip library rename did not persist its metadata.");
+
+        library.Delete(older);
+        if (File.Exists(older) || File.Exists(ClipMetadata.SidecarPathForVideo(older)))
+            throw new InvalidOperationException("Clip library delete left the video or sidecar behind.");
+        library.Delete(newer);
+        if (File.Exists(newer) || File.Exists(ClipMetadata.SidecarPathForVideo(newer)))
+            throw new InvalidOperationException("Clip library delete did not remove the renamed clip and sidecar.");
+
+        Console.WriteLine("PASS clip library ordering, temp filtering, rename, and delete");
     }
 
     private static Window CreateCaptureWindow(string title)

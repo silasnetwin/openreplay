@@ -457,6 +457,7 @@ public partial class MainWindow : Window
             g.Contains("fortnite") ? System.Windows.Media.Color.FromRgb(0x9D, 0x4D, 0xFF) :
             g.Contains("valorant") ? System.Windows.Media.Color.FromRgb(0xFF, 0x46, 0x55) :
             g.Contains("roblox") ? System.Windows.Media.Color.FromRgb(0xE2, 0x23, 0x1A) :
+            g.Contains("tomb") ? System.Windows.Media.Color.FromRgb(0xC7, 0x5B, 0x26) :
             g.Contains("gta") ? System.Windows.Media.Color.FromRgb(0x78, 0xBE, 0x20) :
             g.Contains("minecraft") ? System.Windows.Media.Color.FromRgb(0x5B, 0xBA, 0x3A) :
             g.Contains("discord") ? System.Windows.Media.Color.FromRgb(0x58, 0x65, 0xF2) :

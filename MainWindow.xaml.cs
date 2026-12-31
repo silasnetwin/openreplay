@@ -90,6 +90,8 @@ public partial class MainWindow : Window
         QualityChipBtn.Click += (_, _) => ShowTab("Settings");
         TitleSettingsBtn.Click += (_, _) => ShowTab("Settings");
         TitleHudBtn.Click += (_, _) => OverlayRequested?.Invoke();
+        NavBackBtn.Click += (_, _) => ShowTab("Clips");
+        NavFolderBtn.Click += (_, _) => OpenFolder(_cfg.OutputFolder);
         TitleSearchBtn.Click += (_, _) =>
         {
             ShowTab("Clips");
@@ -448,6 +450,21 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(new Action(UpdateGridColumns), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
+    private static System.Windows.Media.Brush GameBadgeBrush(string gameName)
+    {
+        string g = (gameName ?? "").ToLowerInvariant();
+        var col =
+            g.Contains("fortnite") ? System.Windows.Media.Color.FromRgb(0x9D, 0x4D, 0xFF) :
+            g.Contains("valorant") ? System.Windows.Media.Color.FromRgb(0xFF, 0x46, 0x55) :
+            g.Contains("roblox") ? System.Windows.Media.Color.FromRgb(0xE2, 0x23, 0x1A) :
+            g.Contains("gta") ? System.Windows.Media.Color.FromRgb(0x78, 0xBE, 0x20) :
+            g.Contains("minecraft") ? System.Windows.Media.Color.FromRgb(0x5B, 0xBA, 0x3A) :
+            g.Contains("discord") ? System.Windows.Media.Color.FromRgb(0x58, 0x65, 0xF2) :
+            g.Contains("chrome") ? System.Windows.Media.Color.FromRgb(0x42, 0x85, 0xF4) :
+            System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3);
+        return new SolidColorBrush(col);
+    }
+
     private UIElement CreateClipCard(FileInfo clip, string gameName)
     {
         var card = new System.Windows.Controls.Border
@@ -607,11 +624,38 @@ public partial class MainWindow : Window
             Margin = new Thickness(ml, 0, 0, 0),
             VerticalAlignment = System.Windows.VerticalAlignment.Center
         };
-        metaPanel.Children.Add(Meta("Lokal", 6));
+        // Game badge (colored initial tile, like Medal's game icon)
+        var badge = new System.Windows.Controls.Border
+        {
+            Width = 16,
+            Height = 16,
+            CornerRadius = new CornerRadius(4),
+            Background = GameBadgeBrush(gameName),
+            VerticalAlignment = System.Windows.VerticalAlignment.Center,
+            Child = new System.Windows.Controls.TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(gameName) ? "D" : gameName.Trim()[0].ToString(),
+                Foreground = System.Windows.Media.Brushes.White,
+                FontSize = 10,
+                FontWeight = FontWeights.Bold,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                VerticalAlignment = System.Windows.VerticalAlignment.Center
+            }
+        };
+        metaPanel.Children.Add(badge);
+        metaPanel.Children.Add(Meta("Lokal", 7));
         metaPanel.Children.Add(Meta("·", 7));
         metaPanel.Children.Add(Meta(FormatSize(clip.Length), 7));
         metaPanel.Children.Add(Meta("·", 7));
-        metaPanel.Children.Add(Meta(RelativeDay(clip.LastWriteTime), 7));
+        metaPanel.Children.Add(new System.Windows.Controls.TextBlock
+        {
+            Text = "✂",
+            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xBE, 0xF8, 0x37)),
+            FontSize = 11,
+            Margin = new Thickness(7, 0, 0, 0),
+            VerticalAlignment = System.Windows.VerticalAlignment.Center
+        });
+        metaPanel.Children.Add(Meta(RelativeDay(clip.LastWriteTime), 5));
         body.Children.Add(metaPanel);
 
         // Separator + action row (Medal: link action left, icon right)

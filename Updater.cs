@@ -178,16 +178,16 @@ public static class Updater
 
         string lines = string.Join("\n", new[]
         {
-            "$ErrorActionPreference = 'SilentlyContinue'",
-            $"try {{ Wait-Process -Id {pid} -Timeout 180 }} catch {{}}",
-            "Start-Sleep -Seconds 1",
+            "$ErrorActionPreference = 'Continue'",
+            $"try {{ Wait-Process -Id {pid} -Timeout 180 -ErrorAction Stop }} catch {{}}",
+            "Start-Sleep -Seconds 2",
             $"$src = '{stagingRoot.Replace("'", "''")}'",
             $"$dst = '{installDir.Replace("'", "''")}'",
             $"$exe = '{exePath.Replace("'", "''")}'",
             $"$log = '{LogPath.Replace("'", "''")}'",
-            "try { Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force } catch { Add-Content $log ('apply copy failed: ' + $_.Exception.Message) }",
-            "try { Remove-Item $src -Recurse -Force } catch {}",
-            "try { Start-Process -FilePath $exe } catch { Add-Content $log ('relaunch failed: ' + $_.Exception.Message) }",
+            "try { Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force -ErrorAction Stop; Add-Content $log 'apply copy ok' } catch { Add-Content $log ('apply copy failed: ' + $_.Exception.Message) }",
+            "try { Remove-Item $src -Recurse -Force -ErrorAction Stop } catch {}",
+            "try { Start-Process -FilePath $exe -ErrorAction Stop } catch { Add-Content $log ('relaunch failed: ' + $_.Exception.Message) }",
         });
         File.WriteAllText(scriptPath, lines);
 

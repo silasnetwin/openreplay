@@ -10,10 +10,9 @@
     <RootNamespace>OpenReplay</RootNamespace>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <Platforms>x64</Platforms>
+    <!-- Only Version: Assembly/File/Informational versions derive from it,
+         so publish.ps1 -Version X stamps the whole build consistently. -->
     <Version>1.4.2</Version>
-    <AssemblyVersion>1.4.2.0</AssemblyVersion>
-    <FileVersion>1.4.2.0</FileVersion>
-    <InformationalVersion>1.4.2</InformationalVersion>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup>

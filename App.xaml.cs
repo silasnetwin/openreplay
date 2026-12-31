@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Media;
@@ -136,6 +136,7 @@ public partial class App : System.Windows.Application
             _overlay?.Activate();
         });
         _main.RetryCaptureRequested += () => _ = StartBufferFromToastAsync();
+        _main.UpdateCheckRequested += () => _ = CheckForUpdatesAsync(manual: true);
         _overlay.SettingsChanged += () => _ = ApplySettings(restart: true);
         _overlay.HotkeyChanged += () => _ = ApplySettings(restart: false);
         _overlay.PersistOnly += () => _ = ApplySettings(restart: false);

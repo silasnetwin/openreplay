@@ -91,6 +91,9 @@ public partial class MainWindow : Window
         TitleSettingsBtn.Click += (_, _) => ShowTab("Settings");
         TitleHudBtn.Click += (_, _) => OverlayRequested?.Invoke();
         NavBackBtn.Click += (_, _) => ShowTab("Clips");
+        NavHomeBtn.Click += (_, _) => ShowTab("Clips");
+        TitleAvatarBtn.Click += (_, _) => ShowTab("Settings");
+        TitleBellBtn.Click += (_, _) => UpdateCheckRequested?.Invoke();
         NavFolderBtn.Click += (_, _) => OpenFolder(_cfg.OutputFolder);
         TitleSearchBtn.Click += (_, _) =>
         {
@@ -143,6 +146,7 @@ public partial class MainWindow : Window
     public event Action? OverlayRequested;
     public event Action? GlassChanged;
     public event Action? RetryCaptureRequested;
+    public event Action? UpdateCheckRequested;
     public bool ForceClose { get; set; }
 
     public void SetToast(ToastWindow toast) => _toast = toast;
@@ -189,6 +193,15 @@ public partial class MainWindow : Window
         {
             SidebarStatusText.Text = $"{_cfg.BufferSeconds}s";
             SidebarStatusText.ToolTip = $"Buffer aktiv · {_cfg.BufferSeconds}s · {_cfg.Fps} FPS";
+            try
+            {
+                string g = GameDetector.GetActiveGameName();
+                if (!string.IsNullOrWhiteSpace(g) && !string.Equals(g, "Desktop", StringComparison.OrdinalIgnoreCase))
+                    CaptureSummaryText.Text = g.Length > 26 ? g[..26] : g;
+                else
+                    CaptureSummaryText.Text = "Desktop";
+            }
+            catch { }
             SidebarStatusDot.Fill = red;
             if (SidebarStatusDetailText != null)
             {
@@ -375,11 +388,13 @@ public partial class MainWindow : Window
     private static void StyleFilterPill(System.Windows.Controls.Button btn, bool active)
     {
         btn.Background = new SolidColorBrush(active
-            ? System.Windows.Media.Color.FromRgb(0x2E, 0x2E, 0x2F)
+            ? System.Windows.Media.Color.FromArgb(0x26, 0xBE, 0xF8, 0x37)
             : System.Windows.Media.Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF));
-        btn.BorderBrush = System.Windows.Media.Brushes.Transparent;
+        btn.BorderBrush = new SolidColorBrush(active
+            ? System.Windows.Media.Color.FromRgb(0xBE, 0xF8, 0x37)
+            : System.Windows.Media.Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF));
         btn.Foreground = new SolidColorBrush(active
-            ? System.Windows.Media.Color.FromRgb(0xFF, 0xFF, 0xFF)
+            ? System.Windows.Media.Color.FromRgb(0xBE, 0xF8, 0x37)
             : System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3));
 
         var template = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button));
@@ -656,7 +671,7 @@ public partial class MainWindow : Window
             Margin = new Thickness(7, 0, 0, 0),
             VerticalAlignment = System.Windows.VerticalAlignment.Center
         });
-        metaPanel.Children.Add(Meta(RelativeDay(clip.LastWriteTime), 5));
+        metaPanel.Children.Add(Meta(AbsoluteDate(clip.LastWriteTime), 5));
         body.Children.Add(metaPanel);
 
         // Separator + action row (Medal: link action left, icon right)
@@ -926,6 +941,14 @@ public partial class MainWindow : Window
         "1280x720" => "720p",
         _ => res.Replace("x", "p")
     };
+
+    private static string AbsoluteDate(DateTime dt)
+    {
+        var today = DateTime.Now.Date;
+        if (dt.Date == today) return "Heute";
+        if (dt.Date == today.AddDays(-1)) return "Gestern";
+        return dt.ToString("d. MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("de-DE"));
+    }
 
     private static string RelativeDay(DateTime dt)
     {

@@ -31,6 +31,13 @@ New-Item -ItemType Directory -Force $outDir, $zipDir | Out-Null
 # Stop a running instance so publish output is not locked (dev build only).
 Get-Process OpenReplay -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 600
+# Killed app instances can orphan their ffmpeg child - clean those up too.
+Get-Process ffmpeg -ErrorAction SilentlyContinue | ForEach-Object {
+    try {
+        if ($_.Path -and $_.Path.StartsWith($root)) { $_.Kill() }
+    } catch {}
+}
+Start-Sleep -Milliseconds 400
 
 dotnet publish (Join-Path $root 'OpenReplay.csproj') `
     -c Release -r win-x64 --self-contained false `

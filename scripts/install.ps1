@@ -53,8 +53,21 @@ Get-Process OpenReplay -ErrorAction SilentlyContinue | ForEach-Object {
 }
 Start-Sleep -Milliseconds 700
 
+# Orphan ffmpeg from a killed app instance would lock ffmpeg.exe in the install dir.
+Get-Process ffmpeg -ErrorAction SilentlyContinue | ForEach-Object {
+    try {
+        if ($_.Path -and $_.Path.StartsWith($InstallDir)) { $_.Kill() }
+    } catch {}
+}
+Start-Sleep -Milliseconds 700
+
 New-Item -ItemType Directory -Force $InstallDir | Out-Null
-Copy-Item -Path (Join-Path $srcDir '*') -Destination $InstallDir -Recurse -Force
+try {
+    Copy-Item -Path (Join-Path $srcDir '*') -Destination $InstallDir -Recurse -Force -ErrorAction Stop
+} catch {
+    Start-Sleep -Seconds 2
+    Copy-Item -Path (Join-Path $srcDir '*') -Destination $InstallDir -Recurse -Force -ErrorAction Stop
+}
 
 # --- ensure bundled ffmpeg.exe ---------------------------------------------
 $ffTarget = Join-Path $InstallDir 'ffmpeg.exe'

@@ -1,4 +1,4 @@
-<Window x:Class="OpenReplay.OverlayWindow"
+﻿<Window x:Class="OpenReplay.OverlayWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Width="560" MinWidth="160" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True"
@@ -27,14 +27,14 @@
                     <!-- Col 0: status/title -->
                     <StackPanel x:Name="StatusPanel" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border x:Name="StatusDot" Width="8" Height="8" CornerRadius="4" Margin="0,0,8,0" VerticalAlignment="Center" Background="#FF4D4F"/>
+                            <Border x:Name="StatusDot" Width="8" Height="8" CornerRadius="4" Margin="0,0,8,0" VerticalAlignment="Center" Background="#E94F56"/>
                             <TextBlock x:Name="HudTitleText" Text="OpenReplay HUD" FontSize="13" FontWeight="SemiBold" Foreground="White"
-                                       FontFamily="Segoe UI Variable Display, Segoe UI" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                       FontFamily="Inter, Inter Variable, Segoe UI Variable Display, Segoe UI" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="16,4,0,0">
                             <TextBlock x:Name="HudStatus" Text="Buffer aktiv"
                                        FontSize="11" Foreground="#9CA3AF" TextTrimming="CharacterEllipsis"
-                                       MaxWidth="240" FontFamily="Segoe UI Variable Text, Segoe UI" VerticalAlignment="Center"/>
+                                       MaxWidth="240" FontFamily="Inter, Inter Variable, Segoe UI Variable Text, Segoe UI" VerticalAlignment="Center"/>
                             <Button x:Name="RetryBtn" Visibility="Collapsed" Margin="8,0,0,0" Padding="0"
                                     Width="20" Height="20" Background="Transparent" BorderThickness="0"
                                     Cursor="Hand" ToolTip="Aufnahme neu starten" VerticalAlignment="Center">
@@ -138,14 +138,14 @@
 
                     <StackPanel x:Name="BufferPanel" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="BufferLabel" Text="Buffer" FontSize="12" Foreground="#9CA3AF" VerticalAlignment="Center" Margin="0,0,10,0"
-                                   FontFamily="Segoe UI Variable Text, Segoe UI"/>
+                                   FontFamily="Inter, Inter Variable, Segoe UI Variable Text, Segoe UI"/>
                         <Border Background="#14FFFFFF" CornerRadius="8" Padding="3" VerticalAlignment="Center">
                             <WrapPanel x:Name="BufferPills" Orientation="Horizontal"/>
                         </Border>
                     </StackPanel>
 
                     <Button x:Name="HudSaveBtn" Grid.Column="1" Height="36" Padding="14,0" Cursor="Hand"
-                            Background="#19C37D" BorderThickness="0" Foreground="#052018" FontWeight="SemiBold" FontFamily="Segoe UI Variable Text, Segoe UI">
+                            Background="#E4E4E7" BorderThickness="0" Foreground="#052018" FontWeight="SemiBold" FontFamily="Inter, Inter Variable, Segoe UI Variable Text, Segoe UI">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9">
@@ -153,10 +153,10 @@
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="#27D18C"/>
+                                        <Setter TargetName="Bd" Property="Background" Value="#FAFAFA"/>
                                     </Trigger>
                                     <Trigger Property="IsPressed" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="#12A568"/>
+                                        <Setter TargetName="Bd" Property="Background" Value="#D4D4D8"/>
                                     </Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>

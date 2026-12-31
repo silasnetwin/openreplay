@@ -88,6 +88,23 @@ if (-not (Test-Path $ffTarget)) {
     }
 }
 
+# Register bundled Inter font per-user (Medal's UI typeface; app falls back to Segoe UI without it)
+$bundledFont = Join-Path $InstallDir 'Fonts\InterVariable.ttf'
+if (Test-Path $bundledFont) {
+    try {
+        $userFonts = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
+        New-Item -ItemType Directory -Force $userFonts | Out-Null
+        Copy-Item $bundledFont (Join-Path $userFonts 'InterVariable.ttf') -Force
+        $reg = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
+        New-ItemProperty $reg -Name 'Inter Variable (TrueType)' -Value 'InterVariable.ttf' -Force | Out-Null
+        try {
+            Add-Type -TypeDefinition '[DllImport("gdi32.dll", CharSet=CharSet.Unicode)] public static extern int AddFontResourceEx(string path, uint flags, IntPtr res);' -Name FontReg -Namespace Win32 -ErrorAction SilentlyContinue
+            [Win32.FontReg]::AddFontResourceEx((Join-Path $userFonts 'InterVariable.ttf'), 0, [IntPtr]::Zero) | Out-Null
+        } catch {}
+        Write-Host "    registered Inter font (per-user)"
+    } catch { Write-Warning "Font registration failed: $($_.Exception.Message)" }
+}
+
 $version = (Get-Item $exeTarget).VersionInfo.FileVersion
 if ([string]::IsNullOrWhiteSpace($version)) { $version = '1.4.2' }
 Write-Host "    installed version: $version"

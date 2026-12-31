@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -487,7 +487,7 @@ public partial class OverlayWindow : Window
 
         if (buffering)
         {
-            StatusDot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0x4D, 0x4F));
+            StatusDot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE9, 0x4F, 0x56));
             HudStatus.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x9C, 0xA3, 0xAF));
             UpdateHudBadge();
             HudStatus.ToolTip = s;
@@ -511,7 +511,7 @@ public partial class OverlayWindow : Window
         }
         else if (failed)
         {
-            StatusDot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0x4D, 0x4F));
+            StatusDot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE9, 0x4F, 0x56));
             HudStatus.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFC, 0xA5, 0xA5));
             HudStatus.Text = "Aufnahmefehler";
             HudStatus.ToolTip = s; // full details on hover, no layout blow-up

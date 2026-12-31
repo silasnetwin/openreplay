@@ -63,6 +63,17 @@ if (-not $SkipFFmpeg) {
     }
 }
 
+# Bundle Inter (Medal's UI font, SIL OFL) when available - install.ps1 registers it per-user.
+$interSrc = @(
+    (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts\InterVariable.ttf'),
+    (Join-Path $env:TEMP 'Inter41\InterVariable.ttf')
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($interSrc) {
+    New-Item -ItemType Directory -Force (Join-Path $outDir 'Fonts') | Out-Null
+    Copy-Item $interSrc (Join-Path $outDir 'Fonts\InterVariable.ttf') -Force
+    Write-Host "    bundled InterVariable.ttf"
+}
+
 $zipName = "OpenReplay-v$Version-win-x64.zip"
 $zipPath = Join-Path $zipDir $zipName
 Remove-Item $zipPath -Force -ErrorAction SilentlyContinue

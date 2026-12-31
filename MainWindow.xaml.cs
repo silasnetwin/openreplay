@@ -188,7 +188,7 @@ public partial class MainWindow : Window
         bool failed = s.Contains("failed", StringComparison.OrdinalIgnoreCase) || s.Contains("Error", StringComparison.OrdinalIgnoreCase);
         bool starting = s.Contains("Starting", StringComparison.OrdinalIgnoreCase) || s.Contains("Starte", StringComparison.OrdinalIgnoreCase) || s.Contains("Start", StringComparison.OrdinalIgnoreCase);
 
-        var red = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0x4D, 0x4F));
+        var red = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE9, 0x4F, 0x56));
         var amber = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B));
         var gray = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8B, 0x90, 0x9A));
 
@@ -391,13 +391,13 @@ public partial class MainWindow : Window
     private static void StyleFilterPill(System.Windows.Controls.Button btn, bool active)
     {
         btn.Background = new SolidColorBrush(active
-            ? System.Windows.Media.Color.FromArgb(0x26, 0xBE, 0xF8, 0x37)
+            ? System.Windows.Media.Color.FromArgb(0x26, 0xBF, 0xF8, 0x3E)
             : System.Windows.Media.Color.FromRgb(0x26, 0x26, 0x28));
         btn.BorderBrush = new SolidColorBrush(active
-            ? System.Windows.Media.Color.FromRgb(0xBE, 0xF8, 0x37)
+            ? System.Windows.Media.Color.FromRgb(0xBF, 0xF8, 0x3E)
             : System.Windows.Media.Color.FromRgb(0x33, 0x33, 0x35));
         btn.Foreground = new SolidColorBrush(active
-            ? System.Windows.Media.Color.FromRgb(0xBE, 0xF8, 0x37)
+            ? System.Windows.Media.Color.FromRgb(0xBF, 0xF8, 0x3E)
             : System.Windows.Media.Color.FromRgb(0xC9, 0xC9, 0xC9));
 
         var template = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button));
@@ -669,7 +669,7 @@ public partial class MainWindow : Window
         metaPanel.Children.Add(new System.Windows.Controls.TextBlock
         {
             Text = "✂",
-            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xBE, 0xF8, 0x37)),
+            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xBF, 0xF8, 0x3E)),
             FontSize = 11,
             Margin = new Thickness(7, 0, 0, 0),
             VerticalAlignment = System.Windows.VerticalAlignment.Center

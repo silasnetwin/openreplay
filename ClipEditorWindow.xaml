@@ -22,7 +22,7 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="TitleText" Text="Clip bearbeiten" VerticalAlignment="Center" Margin="14,0,0,0"
-                       Foreground="#F4F4F5" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="13" FontWeight="SemiBold"/>
+                       Foreground="#F4F4F5" FontFamily="Inter, Inter Variable, Segoe UI Variable Display, Segoe UI" FontSize="13" FontWeight="SemiBold"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
                 <Button x:Name="CloseBtn" Width="46" Height="38" Background="Transparent" Foreground="#F4F4F5" BorderThickness="0" ToolTip="Schließen">
                         <Path Data="{StaticResource IcoClose}" Stroke="#F4F4F5" StrokeThickness="1.6" StrokeStartLineCap="Round" Width="10" Height="10" Stretch="Uniform"/>
@@ -47,7 +47,7 @@
                                     <Path x:Name="MuteIcon" Data="M 1,5 H 4 L 8,2 V 12 L 4,9 H 1 Z M 10,5 L 13,8 M 13,5 L 10,8" Stroke="#FFFFFF" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="#FFFFFF" Width="14" Height="14" Stretch="Uniform"/>
                                 </Button>
                                 <Slider x:Name="VolumeSlider" Width="80" Minimum="0" Maximum="1" Value="0.8" VerticalAlignment="Center" Margin="4,0,0,0"/>
-                                <TextBlock x:Name="TimeText" Foreground="#F4F4F5" VerticalAlignment="Center" Margin="12,0,0,0" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="12" Text="00:00 / 00:00"/>
+                                <TextBlock x:Name="TimeText" Foreground="#F4F4F5" VerticalAlignment="Center" Margin="12,0,0,0" FontFamily="Inter, Inter Variable, Segoe UI Variable Text, Segoe UI" FontSize="12" Text="00:00 / 00:00"/>
                             </StackPanel>
 
                             <Slider x:Name="PositionSlider" Margin="12,0,0,0" Minimum="0" Maximum="1" VerticalAlignment="Center"/>
@@ -61,8 +61,8 @@
         <Border Grid.Row="2" Margin="16" Padding="16" Background="#0DFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="14">
             <StackPanel>
                 <Grid>
-                    <TextBlock Text="Trimmen" Foreground="#F4F4F5" FontSize="13" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI"/>
-                    <TextBlock x:Name="SelectionText" HorizontalAlignment="Right" Foreground="#A1A1AA" FontSize="12" FontFamily="Segoe UI Variable Text, Segoe UI" Text="Auswahl: 0.0s"/>
+                    <TextBlock Text="Trimmen" Foreground="#F4F4F5" FontSize="13" FontWeight="SemiBold" FontFamily="Inter, Inter Variable, Segoe UI Variable Display, Segoe UI"/>
+                    <TextBlock x:Name="SelectionText" HorizontalAlignment="Right" Foreground="#A1A1AA" FontSize="12" FontFamily="Inter, Inter Variable, Segoe UI Variable Text, Segoe UI" Text="Auswahl: 0.0s"/>
                 </Grid>
 
                 <!-- Filmstrip / range area -->
@@ -78,7 +78,7 @@
                                 <Thumb x:Name="StartThumb" Width="10" Height="64" Cursor="SizeWE">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Border Background="#FF9E00" CornerRadius="4" BorderBrush="#CC10B981" BorderThickness="1">
+                                            <Border Background="#FB8700" CornerRadius="4" BorderBrush="#CC10B981" BorderThickness="1">
                                                 <Border Width="2" Height="18" CornerRadius="1" Background="#F4F4F5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             </Border>
                                         </ControlTemplate>
@@ -87,7 +87,7 @@
                                 <Thumb x:Name="EndThumb" Width="10" Height="64" Cursor="SizeWE">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Border Background="#FF9E00" CornerRadius="4" BorderBrush="#CC10B981" BorderThickness="1">
+                                            <Border Background="#FB8700" CornerRadius="4" BorderBrush="#CC10B981" BorderThickness="1">
                                                 <Border Width="2" Height="18" CornerRadius="1" Background="#F4F4F5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             </Border>
                                         </ControlTemplate>

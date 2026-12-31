@@ -92,6 +92,9 @@ public partial class MainWindow : Window
         TitleHudBtn.Click += (_, _) => OverlayRequested?.Invoke();
         NavBackBtn.Click += (_, _) => ShowTab("Clips");
         NavHomeBtn.Click += (_, _) => ShowTab("Clips");
+        NavFwdBtn.Click += (_, _) => ShowTab("Settings");
+        SidebarStatusDot.MouseLeftButtonUp += (_, _) => OverlayRequested?.Invoke();
+        SidebarStatusDot.Cursor = System.Windows.Input.Cursors.Hand;
         TitleAvatarBtn.Click += (_, _) => ShowTab("Settings");
         TitleBellBtn.Click += (_, _) => UpdateCheckRequested?.Invoke();
         NavFolderBtn.Click += (_, _) => OpenFolder(_cfg.OutputFolder);
@@ -288,7 +291,7 @@ public partial class MainWindow : Window
         if (CaptureSummaryText != null)
         {
             bool window = _cfg.CaptureMode == CaptureMode.Window && !string.IsNullOrWhiteSpace(_cfg.CaptureWindowTitle);
-            CaptureSummaryText.Text = window ? "Fenster" : "Desktop";
+            CaptureSummaryText.Text = window ? "Fenster" : "Spiel aufnehmen";
         }
         if (BufferChipText != null)
             BufferChipText.Text = $"Clip {_cfg.BufferSeconds}s";
@@ -366,9 +369,9 @@ public partial class MainWindow : Window
             {
                 Content = $"{p.label} {p.count}",
                 Tag = p.value,
-                Height = 30,
-                Margin = new Thickness(0, 0, 8, 8),
-                Padding = new Thickness(13, 0, 13, 0),
+                Height = 34,
+                Margin = new Thickness(0, 0, 8, 0),
+                Padding = new Thickness(14, 0, 14, 0),
                 FontSize = 12,
                 Cursor = System.Windows.Input.Cursors.Hand,
                 BorderThickness = new Thickness(1),
@@ -389,13 +392,13 @@ public partial class MainWindow : Window
     {
         btn.Background = new SolidColorBrush(active
             ? System.Windows.Media.Color.FromArgb(0x26, 0xBE, 0xF8, 0x37)
-            : System.Windows.Media.Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF));
+            : System.Windows.Media.Color.FromRgb(0x26, 0x26, 0x28));
         btn.BorderBrush = new SolidColorBrush(active
             ? System.Windows.Media.Color.FromRgb(0xBE, 0xF8, 0x37)
-            : System.Windows.Media.Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF));
+            : System.Windows.Media.Color.FromRgb(0x33, 0x33, 0x35));
         btn.Foreground = new SolidColorBrush(active
             ? System.Windows.Media.Color.FromRgb(0xBE, 0xF8, 0x37)
-            : System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3));
+            : System.Windows.Media.Color.FromRgb(0xC9, 0xC9, 0xC9));
 
         var template = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button));
         var border = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.Border));
@@ -589,7 +592,7 @@ public partial class MainWindow : Window
         // ---------- Body: title / meta / action row ----------
         var body = new System.Windows.Controls.StackPanel();
 
-        var titleGrid = new System.Windows.Controls.Grid { Margin = new Thickness(14, 11, 12, 0) };
+        var titleGrid = new System.Windows.Controls.Grid { Margin = new Thickness(14, 14, 12, 0) };
         var titleText = new System.Windows.Controls.TextBlock
         {
             Text = ClipTitle(clip, gameName),
@@ -616,7 +619,7 @@ public partial class MainWindow : Window
         var metaPanel = new System.Windows.Controls.StackPanel
         {
             Orientation = System.Windows.Controls.Orientation.Horizontal,
-            Margin = new Thickness(14, 6, 12, 11)
+            Margin = new Thickness(14, 7, 12, 13)
         };
         if (System.Windows.Application.Current?.TryFindResource("IcoMonitor") is Geometry monGeo)
         {
@@ -681,7 +684,7 @@ public partial class MainWindow : Window
             Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2A, 0x2A, 0x2B))
         });
 
-        var actionRow = new System.Windows.Controls.Grid { Height = 44, Margin = new Thickness(8, 0, 6, 0) };
+        var actionRow = new System.Windows.Controls.Grid { Height = 48, Margin = new Thickness(8, 0, 6, 0) };
         actionRow.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         actionRow.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
 

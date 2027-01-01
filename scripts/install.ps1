@@ -128,10 +128,20 @@ $uninstallPs1 = Join-Path $InstallDir 'uninstall.ps1'
 `$ErrorActionPreference = 'SilentlyContinue'
 Get-Process OpenReplay -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 600
-Remove-Item '$InstallDir' -Recurse -Force
+# A killed app instance can orphan its bundled ffmpeg, which locks files in the install dir.
+Get-Process ffmpeg -ErrorAction SilentlyContinue | Where-Object { `$_.Path -and `$_.Path.StartsWith('$InstallDir', [System.StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force
+Start-Sleep -Milliseconds 600
+for (`$i = 0; `$i -lt 4; `$i++) {
+    Remove-Item '$InstallDir' -Recurse -Force
+    if (-not (Test-Path '$InstallDir')) { break }
+    Start-Sleep -Milliseconds 500
+}
 Remove-Item (Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'OpenReplay.lnk') -Force
 Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'OpenReplay.lnk') -Force
 Remove-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenReplay' -Recurse -Force
+# Remove the per-user Inter font registration created by install.ps1.
+Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts' -Name 'Inter Variable (TrueType)' -Force
+Remove-Item (Join-Path `$env:LOCALAPPDATA 'Microsoft\Windows\Fonts\InterVariable.ttf') -Force
 "@ | Set-Content $uninstallPs1 -Encoding UTF8
 
 $reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenReplay'

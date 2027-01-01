@@ -39,6 +39,10 @@ try
     Check(Hotkey.Parse("").Vk == 0 && Hotkey.Parse(null).Vk == 0, "Hotkey.Parse empty/null is unassigned");
     Check(Hotkey.Parse("BogusToken").Vk == 0, "Hotkey.Parse unknown token is unassigned");
     Check(Hotkey.Parse("Space").Vk == 0x20, "Hotkey.Parse Space");
+    Check(Hotkey.Parse("Ctrl+A+B").Vk == 0 && Hotkey.Parse("Ctrl+A+B").Mods == 0,
+        "Hotkey.Parse rejects multiple key tokens");
+    Check(Hotkey.Parse("Ctrl+A+Bogus").Vk == 0, "Hotkey.Parse rejects key with unknown token");
+    Check(Hotkey.Parse("Ctrl+F5+Delete").Vk == 0, "Hotkey.Parse rejects two named keys");
 
     // --- Config defaults & clone (no file IO: Load/Save touch %APPDATA%) ---
     var defaults = new Config();

@@ -34,35 +34,42 @@ public sealed class Hotkey
             if (up is "SHIFT") { mods |= 4; continue; }
             if (up is "WIN" or "WINDOWS" or "META") { mods |= 8; continue; }
 
-            if (up.Length == 1 && up[0] >= 'A' && up[0] <= 'Z') { vk = (uint)up[0]; continue; }
-            if (up.Length == 1 && up[0] >= '0' && up[0] <= '9') { vk = (uint)up[0]; continue; }
-            if (up.StartsWith("F") && int.TryParse(up[1..], out int fn) && fn >= 1 && fn <= 24) { vk = (uint)(0x6F + fn); continue; }
-            // common names
-            vk = up switch
-            {
-                "SPACE" => 0x20,
-                "TAB" => 0x09,
-                "ENTER" or "RETURN" => 0x0D,
-                "ESC" or "ESCAPE" => 0x1B,
-                "BACKSPACE" => 0x08,
-                "DELETE" or "DEL" => 0x2E,
-                "INSERT" or "INS" => 0x2D,
-                "HOME" => 0x24,
-                "END" => 0x23,
-                "PAGEUP" or "PGUP" => 0x21,
-                "PAGEDOWN" or "PGDN" => 0x22,
-                "LEFT" => 0x25,
-                "UP" => 0x26,
-                "RIGHT" => 0x27,
-                "DOWN" => 0x28,
-                "PRINTSCREEN" or "PRTSC" => 0x2C,
-                "OEM3" or "`" or "~" => 0xC0,
-                _ => 0
-            };
+            uint key = KeyToken(up);
+            // Reject unknown tokens and combos with more than one key (e.g. Ctrl+A+B).
+            if (key == 0 || vk != 0) return new Hotkey { Mods = 0, Vk = 0 };
+            vk = key;
         }
         hk.Mods = mods;
         hk.Vk = vk;
         return hk;
+    }
+
+    private static uint KeyToken(string up)
+    {
+        if (up.Length == 1 && up[0] >= 'A' && up[0] <= 'Z') return up[0];
+        if (up.Length == 1 && up[0] >= '0' && up[0] <= '9') return up[0];
+        if (up.StartsWith("F") && int.TryParse(up[1..], out int fn) && fn >= 1 && fn <= 24) return (uint)(0x6F + fn);
+        return up switch
+        {
+            "SPACE" => 0x20,
+            "TAB" => 0x09,
+            "ENTER" or "RETURN" => 0x0D,
+            "ESC" or "ESCAPE" => 0x1B,
+            "BACKSPACE" => 0x08,
+            "DELETE" or "DEL" => 0x2E,
+            "INSERT" or "INS" => 0x2D,
+            "HOME" => 0x24,
+            "END" => 0x23,
+            "PAGEUP" or "PGUP" => 0x21,
+            "PAGEDOWN" or "PGDN" => 0x22,
+            "LEFT" => 0x25,
+            "UP" => 0x26,
+            "RIGHT" => 0x27,
+            "DOWN" => 0x28,
+            "PRINTSCREEN" or "PRTSC" => 0x2C,
+            "OEM3" or "`" or "~" => 0xC0,
+            _ => 0
+        };
     }
     private static string Clean(string k) => k.StartsWith('D') && k.Length == 2 && char.IsDigit(k[1]) ? k[1].ToString() : k;
 

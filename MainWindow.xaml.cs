@@ -1477,6 +1477,12 @@ public partial class MainWindow : Window
         return $"{(int)ts.TotalMinutes}:{ts.Seconds:00}";
     }
 
+    private void UpdateAudioGainLabels()
+    {
+        SysGainValueText.Text = $"{Math.Round(SysGainSlider.Value * 100)} %";
+        MicGainValueText.Text = $"{Math.Round(MicGainSlider.Value * 100)} %";
+    }
+
     private void UpdateGlassLabel()
     {
         if (GlassValueText == null) return;
@@ -1577,6 +1583,8 @@ public partial class MainWindow : Window
 
         CfgApplyBtn.Click += (_, _) => ApplySettingsFromUi(restartRecorder: true);
         CfgBrowseFolderBtn.Click += (_, _) => BrowseOutputFolder();
+        SysGainSlider.ValueChanged += (_, _) => { if (!_loadingSettings) UpdateAudioGainLabels(); };
+        MicGainSlider.ValueChanged += (_, _) => { if (!_loadingSettings) UpdateAudioGainLabels(); };
         if (OpenOverlayBtn2 != null) OpenOverlayBtn2.Click += (_, _) => OverlayRequested?.Invoke();
     }
 
@@ -1618,6 +1626,9 @@ public partial class MainWindow : Window
             CfgMicCombo.DisplayMemberPath = "Name";
             CfgMicCombo.SelectedItem = mics.FirstOrDefault(d => d.Id == _cfg.MicDevice.ToString()) ?? mics.FirstOrDefault();
 
+            SysGainSlider.Value = Math.Clamp(_cfg.SysGain, 0, 2);
+            MicGainSlider.Value = Math.Clamp(_cfg.MicGain, 0, 2);
+            UpdateAudioGainLabels();
             GlassSlider.Value = Math.Clamp(_cfg.GlassIntensity, 0, 1);
             UpdateGlassLabel();
             CfgToastEnabledCheck.IsChecked = _cfg.ToastEnabled;
@@ -1648,6 +1659,8 @@ public partial class MainWindow : Window
         _cfg.AudioTrackMode = CfgTrackModeCombo.SelectedIndex == 1 ? AudioTrackMode.SeparateTracks : AudioTrackMode.Mixed;
         _cfg.Audio = CfgAudioEnabledCheck.IsChecked == true;
         _cfg.Mic = CfgMicEnabledCheck.IsChecked == true;
+        _cfg.SysGain = Math.Clamp(SysGainSlider.Value, 0, 2);
+        _cfg.MicGain = Math.Clamp(MicGainSlider.Value, 0, 2);
 
         var saveHk = Hotkey.Parse(CfgSaveHotkeyBox.Text);
         var ovHk = Hotkey.Parse(CfgOverlayHotkeyBox.Text);

@@ -28,6 +28,9 @@ jobs:
       - name: Build clip workflow smoke test
         run: dotnet build tests/ClipWorkflowSmoke/ClipWorkflowSmoke.csproj -c Release -p:Platform=x64
 
+      - name: Run fast pure-logic tests
+        run: dotnet run --project tests/PureLogicTests/PureLogicTests.csproj -c Release -p:Platform=x64
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

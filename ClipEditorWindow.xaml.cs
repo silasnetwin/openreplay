@@ -357,19 +357,38 @@ public partial class ClipEditorWindow : Window
             double endSec = _endSec;
             if (replaceOriginal)
             {
-                string tempOut = Path.Combine(dir, baseName + ".trim.tmp.mp4");
+                // Replace in place, next to the original clip (which may live in an older
+                // output folder), and keep backup files out of the library's *.mp4 scan.
+                string inputDir = Path.GetDirectoryName(_inputPath) ?? dir;
+                Directory.CreateDirectory(inputDir);
+                string tempOut = Path.Combine(inputDir, baseName + ".trim.tmp.mp4");
                 var outPath = await Task.Run(() => ClipExportService.TrimCopyAsync(_inputPath, startSec, endSec, tempOut));
-                if (outPath == null) { StatusText.Text = "Trim fehlgeschlagen."; return; }
+                if (outPath == null)
+                {
+                    try { if (File.Exists(tempOut)) File.Delete(tempOut); } catch { }
+                    StatusText.Text = "Trim fehlgeschlagen.";
+                    return;
+                }
 
                 // Release file lock from player before replace.
                 Player.Stop();
                 Player.Source = null;
                 await Task.Delay(150);
 
-                string backup = Path.Combine(dir, baseName + ".bak.mp4");
+                string backup = Path.Combine(inputDir, baseName + ".trim.bak");
                 try { if (File.Exists(backup)) File.Delete(backup); } catch { }
                 File.Move(_inputPath, backup);
-                File.Move(outPath, _inputPath);
+                try
+                {
+                    File.Move(outPath, _inputPath);
+                }
+                catch
+                {
+                    // Restore the original if the second move fails, so the clip is never lost.
+                    try { File.Move(backup, _inputPath); } catch { }
+                    try { if (File.Exists(outPath)) File.Delete(outPath); } catch { }
+                    throw;
+                }
                 try { File.Delete(backup); } catch { }
 
                 // refresh thumbs for original path

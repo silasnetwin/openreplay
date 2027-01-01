@@ -583,6 +583,7 @@
                                             <Button x:Name="CfgBrowseFolderBtn" DockPanel.Dock="Right" Content="Wählen" Padding="14,8" Margin="8,0,0,0" Style="{StaticResource SecondaryBtn}"/>
                                             <TextBox x:Name="CfgOutputFolderBox"/>
                                         </DockPanel>
+                                        <TextBlock x:Name="StorageInfoText" Foreground="#8A8A8A" FontSize="11.5" Margin="0,7,0,0"/>
                                     </StackPanel>
                                     <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,14,0,0" VerticalAlignment="Bottom">
                                         <Button x:Name="CfgApplyBtn" Content="Einstellungen speichern &amp; anwenden" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left"/>

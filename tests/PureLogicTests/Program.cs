@@ -71,6 +71,9 @@ try
         Check(library.List(root).Count == 2, "ClipLibrary.List excludes .tmp.mp4 files");
         Check(library.List(root, limit: 1).Count == 1, "ClipLibrary.List honours limit");
         Check(library.List(root, limit: 0).Count == 0, "ClipLibrary.List limit 0 is empty");
+        Check(ClipLibraryService.GetFreeBytes(root) > 0, "ClipLibrary.GetFreeBytes returns drive free space");
+        Check(ClipLibraryService.HasSpaceFor(root, 1), "ClipLibrary.HasSpaceFor accepts a small request");
+        Check(!ClipLibraryService.HasSpaceFor(root, long.MaxValue), "ClipLibrary.HasSpaceFor rejects an impossible request");
 
         library.Delete(withSidecar);
         Check(!File.Exists(withSidecar) && !File.Exists(ClipMetadata.SidecarPathForVideo(withSidecar)),

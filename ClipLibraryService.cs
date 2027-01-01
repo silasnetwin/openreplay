@@ -24,6 +24,23 @@ public sealed class ClipLibraryService
             .ToList();
     }
 
+    public static long GetFreeBytes(string folder)
+    {
+        try
+        {
+            string? root = Path.GetPathRoot(Path.GetFullPath(folder));
+            if (!string.IsNullOrWhiteSpace(root)) return new DriveInfo(root).AvailableFreeSpace;
+        }
+        catch { }
+        return -1;
+    }
+
+    public static bool HasSpaceFor(string folder, long requiredBytes)
+    {
+        long free = GetFreeBytes(folder);
+        return free < 0 || free >= requiredBytes;
+    }
+
     public void Rename(string videoPath, string fallbackGame, string title)
     {
         var metadata = ClipMetadata.TryReadForVideo(videoPath)

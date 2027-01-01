@@ -443,6 +443,7 @@ public partial class MainWindow : Window
             _ => filtered.OrderByDescending(c => c.File.LastWriteTimeUtc)
         }).ToList();
         ClipsCountText.Text = list.Count.ToString();
+        UpdateStorageInfo();
 
         if (list.Count == 0)
         {
@@ -464,6 +465,22 @@ public partial class MainWindow : Window
             ClipListPanel.Children.Add(CreateClipCard(clip.File, clip.Game));
 
         Dispatcher.BeginInvoke(new Action(UpdateGridColumns), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void UpdateStorageInfo()
+    {
+        if (StorageInfoText == null) return;
+        long totalBytes = 0;
+        foreach (var clip in _allClips)
+        {
+            try { totalBytes += clip.File.Length; } catch { }
+        }
+        long freeBytes = ClipLibraryService.GetFreeBytes(_cfg.OutputFolder);
+        string freeText = freeBytes >= 0 ? $"{FormatSize(freeBytes)} frei" : "freier Platz unbekannt";
+        StorageInfoText.Text = $"{_allClips.Count} Clips · {FormatSize(totalBytes)} · {freeText}";
+        StorageInfoText.Foreground = new SolidColorBrush(freeBytes >= 0 && freeBytes < 512L * 1024 * 1024
+            ? System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B)
+            : System.Windows.Media.Color.FromRgb(0x8A, 0x8A, 0x8A));
     }
 
     private static System.Windows.Media.Brush GameBadgeBrush(string gameName)

@@ -613,6 +613,21 @@ public sealed class Recorder : IDisposable
             return null;
         }
 
+        long requiredBytes = 0;
+        foreach (var f in files)
+        {
+            try { requiredBytes += new FileInfo(f).Length; } catch { }
+        }
+        // Keep a small reserve so Windows and other apps do not run out of space
+        // mid-write. If the drive cannot be queried, allow the save as before.
+        const long reserveBytes = 16L * 1024 * 1024;
+        long freeBytes = ClipLibraryService.GetFreeBytes(cfg.OutputFolder);
+        if (freeBytes >= 0 && freeBytes < requiredBytes + reserveBytes)
+        {
+            LastSaveError = $"Zu wenig Speicherplatz im Zielordner: {(freeBytes / 1024.0 / 1024.0):0.#} MB frei, ca. {((requiredBytes + reserveBytes) / 1024.0 / 1024.0):0.#} MB benötigt.";
+            return null;
+        }
+
         Directory.CreateDirectory(cfg.OutputFolder);
         string timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss_fff");
         string finalPath = Path.Combine(cfg.OutputFolder, $"OpenReplay_{timestamp}.mp4");

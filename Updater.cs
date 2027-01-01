@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Net.Http;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace OpenReplay;
@@ -54,7 +55,7 @@ public static class Updater
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(5) };
 
-    public sealed record UpdateInfo(Version Version, string VersionString, string ZipUrl, string ZipName, long Size);
+    public sealed record UpdateInfo(Version Version, string VersionString, string ZipUrl, string ZipName, long Size, string? Sha256Digest = null);
 
     public static Version ParseVersion(string? s)
     {
@@ -104,7 +105,16 @@ public static class Updater
             long size = zip.Value.TryGetProperty("size", out var sz) && sz.TryGetInt64(out long s) ? s : 0;
             if (string.IsNullOrWhiteSpace(url)) return null;
 
-            return new UpdateInfo(latest, latest.ToString(), url, zipName, size);
+            // GitHub publishes a SHA-256 digest for release assets: "sha256:<hex>".
+            string? sha256 = null;
+            if (zip.Value.TryGetProperty("digest", out var dg) && dg.ValueKind == JsonValueKind.String)
+            {
+                string? digest = dg.GetString();
+                if (digest != null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+                    sha256 = digest["sha256:".Length..].Trim().ToLowerInvariant();
+            }
+
+            return new UpdateInfo(latest, latest.ToString(), url, zipName, size, sha256);
         }
         catch (Exception ex)
         {
@@ -123,6 +133,7 @@ public static class Updater
         using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         resp.EnsureSuccessStatusCode();
 
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         await using (var fs = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None))
         await using (var src = await resp.Content.ReadAsStreamAsync(ct))
         {
@@ -132,10 +143,24 @@ public static class Updater
             while ((read = await src.ReadAsync(buf, ct)) > 0)
             {
                 await fs.WriteAsync(buf.AsMemory(0, read), ct);
+                hasher.AppendData(buf, 0, read);
                 total += read;
                 progress?.Report(total);
             }
         }
+
+        if (!string.IsNullOrWhiteSpace(info.Sha256Digest))
+        {
+            string actual = Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
+            if (!string.Equals(actual, info.Sha256Digest, StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Delete(zipPath); } catch { }
+                Log($"digest mismatch for {zipPath}: expected {info.Sha256Digest}, got {actual}");
+                throw new InvalidDataException("Update-Paket stimmt nicht mit der veröffentlichten SHA-256-Prüfsumme überein.");
+            }
+            Log("sha256 verified");
+        }
+
         Log($"downloaded {zipPath} ({new FileInfo(zipPath).Length} bytes)");
         return zipPath;
     }

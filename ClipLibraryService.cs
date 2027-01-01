@@ -32,6 +32,7 @@ public sealed class ClipLibraryService
 
     public void Delete(string videoPath)
     {
+        ThumbnailService.DeleteCachedForVideo(videoPath);
         if (File.Exists(videoPath))
             File.Delete(videoPath);
 

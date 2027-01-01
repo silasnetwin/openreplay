@@ -11,6 +11,8 @@ public partial class App : System.Windows.Application
 {
     private Config _cfg = new();
     private Mutex? _singleInstanceMutex;
+    private const string ActivateEventName = "OpenReplayActivateEvent";
+    private EventWaitHandle? _activateEvent;
     private Recorder? _recorder;
     private HotkeyService? _hotkeys;
     private MainWindow? _main;
@@ -117,11 +119,24 @@ public partial class App : System.Windows.Application
         _singleInstanceMutex = new Mutex(true, "OpenReplaySingleInstance", out bool createdNew);
         if (!createdNew)
         {
+            // Tell the running instance to show its window, then exit.
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    using var ev = EventWaitHandle.OpenExisting(ActivateEventName);
+                    ev.Set();
+                    break;
+                }
+                catch { Thread.Sleep(150); }
+            }
             _singleInstanceMutex.Dispose();
             _singleInstanceMutex = null;
             Shutdown();
             return;
         }
+
+        StartActivationListener();
 
         _cfg = Config.Load();
         _toast = new ToastWindow();
@@ -587,6 +602,40 @@ public partial class App : System.Windows.Application
         };
     }
 
+    private void StartActivationListener()
+    {
+        try
+        {
+            _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
+            var handle = _activateEvent;
+            _ = Task.Run(() =>
+            {
+                while (true)
+                {
+                    try { if (!handle.WaitOne()) break; } catch { break; }
+                    if (_exiting) break;
+                    try { Dispatcher.BeginInvoke(ActivateMainWindow); } catch { break; }
+                }
+            });
+        }
+        catch { }
+    }
+
+    private void ActivateMainWindow()
+    {
+        if (_main == null || _exiting) return;
+        try
+        {
+            if (!_main.IsVisible) _main.Show();
+            if (_main.WindowState == WindowState.Minimized) _main.WindowState = WindowState.Normal;
+            _main.Activate();
+            _main.Topmost = true;
+            _main.Topmost = false;
+            _main.Focus();
+        }
+        catch { }
+    }
+
     private void ExitApp()
     {
         if (_exiting) return;
@@ -678,6 +727,9 @@ public partial class App : System.Windows.Application
         try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
         try { _singleInstanceMutex?.Dispose(); } catch { }
         _singleInstanceMutex = null;
+        try { _activateEvent?.Set(); } catch { }
+        try { _activateEvent?.Dispose(); } catch { }
+        _activateEvent = null;
         base.OnExit(e);
     }
 

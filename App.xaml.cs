@@ -107,17 +107,8 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
-        // Global: WPF's default dashed keyboard-focus adorner clashes with our custom
-        // hover/active states. Kill it for every control/window (local value wins over
-        // theme/style setters, including dynamically created clip cards and filter pills).
-        EventManager.RegisterClassHandler(
-            typeof(FrameworkElement),
-            UIElement.PreviewGotKeyboardFocusEvent,
-            new System.Windows.Input.KeyboardFocusChangedEventHandler((_, args) =>
-            {
-                if (args.NewFocus is FrameworkElement fe && fe.FocusVisualStyle is not null)
-                    fe.FocusVisualStyle = null;
-            }));
+        // Keyboard focus stays visible: control styles use the KeyboardFocusVisual
+        // ring from App.xaml instead of suppressing the focus indicator globally (#13).
 
         CleanupOrphanFfmpegProcesses();
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -516,7 +507,7 @@ public partial class App : System.Windows.Application
         overlayItem.Click += (_, _) => Dispatcher.Invoke(ToggleOverlay);
         var folder = new Forms.ToolStripMenuItem("Open Clips Folder");
         folder.Click += (_, _) => global::OpenReplay.MainWindow.OpenFolder(_cfg.OutputFolder);
-        var updates = new Forms.ToolStripMenuItem("Nach Updates suchen");
+        var updates = new Forms.ToolStripMenuItem("Check for Updates");
         updates.Click += async (_, _) => await CheckForUpdatesAsync(manual: true);
         var exit = new Forms.ToolStripMenuItem("Exit");
         exit.Click += (_, _) => ExitApp();

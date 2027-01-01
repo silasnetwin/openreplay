@@ -330,7 +330,8 @@ public partial class MainWindow : Window
         if (ClipListPanel == null || EmptyStatePanel == null) return;
 
         _allClips.Clear();
-        try { _allClips.AddRange(_clipLibrary.List(_cfg.OutputFolder)); }
+        // Show the whole library; the default limit (60) silently hid older clips (#12).
+        try { _allClips.AddRange(_clipLibrary.List(_cfg.OutputFolder, int.MaxValue)); }
         catch { }
 
         BuildGameFilterPills();
@@ -687,8 +688,7 @@ public partial class MainWindow : Window
             Cursor = System.Windows.Input.Cursors.Hand,
             Background = System.Windows.Media.Brushes.Transparent,
             Foreground = System.Windows.Media.Brushes.White,
-            BorderThickness = new Thickness(0),
-            FocusVisualStyle = null
+            BorderThickness = new Thickness(0)
         };
         System.Windows.Automation.AutomationProperties.SetName(discordBtn, "Für Discord exportieren");
         // Flat Medal-style template (hover only), independent of resource lookup
@@ -978,7 +978,6 @@ public partial class MainWindow : Window
             Background = System.Windows.Media.Brushes.Transparent,
             BorderThickness = new Thickness(0),
             Cursor = System.Windows.Input.Cursors.Hand,
-            FocusVisualStyle = null,
             Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3))
         };
         System.Windows.Automation.AutomationProperties.SetName(b, accessibleName);
@@ -1032,8 +1031,7 @@ public partial class MainWindow : Window
             BorderThickness = new Thickness(0),
             Cursor = System.Windows.Input.Cursors.Hand,
             FontSize = 13,
-            FontFamily = new System.Windows.Media.FontFamily("Inter, Inter Variable, Segoe UI Variable Text, Segoe UI"),
-            FocusVisualStyle = null
+            FontFamily = new System.Windows.Media.FontFamily("Inter, Inter Variable, Segoe UI Variable Text, Segoe UI")
         };
         var tmpl = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button));
         var bd = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.Border));
@@ -1133,8 +1131,7 @@ public partial class MainWindow : Window
             Cursor = System.Windows.Input.Cursors.Hand,
             FontSize = 13,
             FontWeight = FontWeights.SemiBold,
-            FontFamily = new System.Windows.Media.FontFamily(UiFont),
-            FocusVisualStyle = null
+            FontFamily = new System.Windows.Media.FontFamily(UiFont)
         };
         var tmpl = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button));
         var bd = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.Border));
@@ -1295,14 +1292,14 @@ public partial class MainWindow : Window
     {
         string friendly = ClipTitle(clip, GameDetector.ResolveGameForClip(clip.FullName));
         var dlg = BuildDialog("Clip löschen",
-            $"„{friendly}“ wirklich löschen?\n\nDie Videodatei und die Clip-Metadaten werden entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
+            $"„{friendly}“ wirklich löschen?\n\nDie Videodatei und die Clip-Metadaten werden in den Papierkorb verschoben und können dort wiederhergestellt werden.",
             null, "Löschen", danger: true, out _);
         if (dlg.ShowDialog() != true) return;
 
         try
         {
             _clipLibrary.Delete(clip.FullName);
-            _toast?.ShowToast("Clip gelöscht", "Der Clip wurde entfernt.", _cfg, force: false, success: true);
+            _toast?.ShowToast("Clip gelöscht", "Der Clip liegt jetzt im Papierkorb und kann wiederhergestellt werden.", _cfg, force: false, success: true);
         }
         catch (Exception ex)
         {
@@ -1417,7 +1414,6 @@ public partial class MainWindow : Window
         CfgBitrateCombo.ItemsSource = new[] { "10", "20", "30", "50", "80" };
         CfgBufferCombo.ItemsSource = new[] { "15", "30", "60", "120", "300" };
         CfgTrackModeCombo.ItemsSource = new[] { "Mixed (1 Spur)", "Separate Tracks (2 Spuren)" };
-        CfgThemeCombo.ItemsSource = new[] { "AppleDarkGlass", "Dark", "TeenageEngineering" };
         CfgToastPosCombo.ItemsSource = new[] { "TopRight", "TopLeft", "BottomRight", "BottomLeft" };
 
         CfgApplyBtn.Click += (_, _) => ApplySettingsFromUi(restartRecorder: true);
@@ -1436,7 +1432,6 @@ public partial class MainWindow : Window
             CfgBitrateCombo.Text = _cfg.BitrateMbps.ToString();
             CfgBufferCombo.Text = _cfg.BufferSeconds.ToString();
             CfgTrackModeCombo.SelectedIndex = _cfg.AudioTrackMode == AudioTrackMode.SeparateTracks ? 1 : 0;
-            CfgThemeCombo.Text = _cfg.Theme;
             CfgToastPosCombo.Text = _cfg.ToastPosition;
             CfgSaveHotkeyBox.Text = _cfg.SaveHotkey.Display;
             CfgOverlayHotkeyBox.Text = _cfg.OverlayHotkey.Display;
@@ -1500,7 +1495,6 @@ public partial class MainWindow : Window
         if (saveHk.Vk != 0) _cfg.SaveHotkey = saveHk;
         if (ovHk.Vk != 0) _cfg.OverlayHotkey = ovHk;
         if (!string.IsNullOrWhiteSpace(CfgOutputFolderBox.Text)) _cfg.OutputFolder = CfgOutputFolderBox.Text.Trim();
-        _cfg.Theme = string.IsNullOrWhiteSpace(CfgThemeCombo.Text) ? _cfg.Theme : CfgThemeCombo.Text.Trim();
         _cfg.ToastPosition = string.IsNullOrWhiteSpace(CfgToastPosCombo.Text) ? _cfg.ToastPosition : CfgToastPosCombo.Text.Trim();
         _cfg.ToastEnabled = CfgToastEnabledCheck.IsChecked == true;
         _cfg.GlassIntensity = Math.Clamp(GlassSlider.Value, 0, 1);

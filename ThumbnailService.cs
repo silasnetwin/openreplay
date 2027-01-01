@@ -41,8 +41,10 @@ public static class ThumbnailService
 
         double duration = info.DurationSeconds;
         if (duration <= 0.1) duration = await ProbeDurationAsync(videoPath);
+        // Only persist a real probed duration; the 30s fallback below is just for
+        // sprite timing and must not stick in the cache for this file version.
+        if (duration > 0.1) WriteCachedDuration(info.PosterPath, duration);
         if (duration <= 0.1) duration = 30; // fallback
-        WriteCachedDuration(info.PosterPath, duration);
 
         double posterAt = Math.Clamp(duration * 0.15, 0.5, Math.Max(0.5, duration - 0.2));
 

@@ -33,9 +33,20 @@
         <CornerRadius x:Key="RadiusBtn">8</CornerRadius>
         <CornerRadius x:Key="RadiusCard">12</CornerRadius>
 
+        <!-- Visible keyboard-focus ring (lime, matching the accent) for keyboard users (#13). -->
+        <Style x:Key="KeyboardFocusVisual" TargetType="{x:Type Control}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Control}">
+                        <Rectangle Margin="-2" Stroke="{StaticResource Accent}" StrokeThickness="1.5" RadiusX="7" RadiusY="7" SnapsToDevicePixels="True"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
 
         <Style TargetType="Button">
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
             <Setter Property="Background" Value="{StaticResource Panel2}"/>
             <Setter Property="Foreground" Value="{DynamicResource Text}"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -59,7 +70,7 @@
         </Style>
 
         <Style TargetType="ComboBox">
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
             <Setter Property="Background" Value="{DynamicResource InputBg}"/>
             <Setter Property="Foreground" Value="{DynamicResource InputFg}"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -100,7 +111,7 @@
             </Setter>
         </Style>
         <Style TargetType="ComboBoxItem">
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
             <Setter Property="Foreground" Value="{DynamicResource InputFg}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Padding" Value="8,5"/>
@@ -119,7 +130,7 @@
             </Setter>
         </Style>
         <Style TargetType="CheckBox">
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
             <Setter Property="Foreground" Value="{DynamicResource Text}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -151,7 +162,7 @@
             </Setter>
         </Style>
         <Style TargetType="TextBox">
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
             <Setter Property="Background" Value="{DynamicResource InputBg}"/>
             <Setter Property="Foreground" Value="{DynamicResource InputFg}"/>
             <Setter Property="CaretBrush" Value="{DynamicResource InputFg}"/>
@@ -186,7 +197,7 @@
         </Style>
 
         <Style TargetType="ToggleButton">
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
         </Style>
         <!-- Slim modern slider: 4px track, indigo fill, 14px glowing thumb -->
         <Style x:Key="SliderTrackDecrease" TargetType="RepeatButton">
@@ -238,7 +249,7 @@
             </Setter>
         </Style>
         <Style TargetType="Slider">
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
             <Setter Property="Foreground" Value="#19C37D"/>
             <Setter Property="Background" Value="#1F2630"/>
             <Setter Property="Height" Value="20"/>
@@ -374,7 +385,7 @@
             <Setter Property="BorderBrush" Value="#2A2E38"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Foreground" Value="#F2F3F5"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ContextMenu">
@@ -392,7 +403,7 @@
             <Setter Property="Foreground" Value="#F2F3F5"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontFamily" Value="Inter, Inter Variable, Segoe UI Variable Text, Segoe UI"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="MenuItem">

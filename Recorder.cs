@@ -297,29 +297,64 @@ public sealed class Recorder : IDisposable
         return _ffmpeg is { HasExited: false };
     }
 
+    // Resolve the loopback device exactly once per use site through this helper, so
+    // probing (BuildArgs) and capture (StartLoopback) talk about the same device (#15).
+    // Returns false only when a *configured* device cannot be resolved; an empty id
+    // means "default endpoint" and succeeds with device == null.
+    private static bool TryResolveLoopbackDevice(string deviceId, out MMDevice? device)
+    {
+        device = null;
+        if (string.IsNullOrWhiteSpace(deviceId)) return true;
+        try
+        {
+            using var en = new MMDeviceEnumerator();
+            device = en.GetDevice(deviceId);
+            return device != null;
+        }
+        catch { return false; }
+    }
+
     private bool StartLoopback(Config cfg)
     {
         try
         {
-            MMDevice? device = null;
-            if (!string.IsNullOrWhiteSpace(cfg.AudioDeviceId))
+            bool configured = !string.IsNullOrWhiteSpace(cfg.AudioDeviceId);
+            if (!TryResolveLoopbackDevice(cfg.AudioDeviceId ?? "", out var device))
             {
-                try { using var en = new MMDeviceEnumerator(); device = en.GetDevice(cfg.AudioDeviceId); }
-                catch { device = null; }
+                // Never silently fall back to the default endpoint here: ffmpeg was
+                // already told the probed format of the configured device, so capturing
+                // from a different endpoint would corrupt the raw pipe audio (#15).
+                _lastFfmpegError = $"Audio device unavailable (configured device not found): {cfg.AudioDeviceId}";
+                AppendCaptureLog(_captureLogPath, "StartLoopback: configured device unresolvable; failing attempt instead of falling back to default endpoint: " + cfg.AudioDeviceId);
+                return false;
             }
 
             try
             {
                 _loopback = device != null ? new WasapiLoopbackCapture(device) : new WasapiLoopbackCapture();
             }
-            catch when (device != null)
+            catch when (configured)
             {
-                // configured device unavailable -> fall back to default endpoint
-                _loopback = new WasapiLoopbackCapture();
+                _lastFfmpegError = $"Audio device unavailable (configured device failed to start): {cfg.AudioDeviceId}";
+                AppendCaptureLog(_captureLogPath, "StartLoopback: configured device failed to start; failing attempt instead of falling back to default endpoint: " + cfg.AudioDeviceId);
+                return false;
             }
 
             var wf = _loopback.WaveFormat;
-            _audioFloat = wf.Encoding == WaveFormatEncoding.IeeeFloat;
+            // FFmpeg's pipe input was declared with the probed format in BuildArgs.
+            // If the actual capture format differs (device changed/default switched),
+            // fail this attempt (StartAsync retries without system audio) instead of
+            // feeding misinterpreted bytes that pitch-shift/corrupt the recording.
+            bool actualFloat = wf.Encoding == WaveFormatEncoding.IeeeFloat;
+            if (wf.SampleRate != _audioRate || wf.Channels != _audioCh || actualFloat != _audioFloat)
+            {
+                _lastFfmpegError = $"Audio format mismatch: ffmpeg expects {_audioRate} Hz/{_audioCh}ch, capture delivers {wf.SampleRate} Hz/{wf.Channels}ch";
+                AppendCaptureLog(_captureLogPath, "StartLoopback: format mismatch, failing attempt: " + _lastFfmpegError);
+                try { _loopback.Dispose(); } catch { }
+                _loopback = null;
+                return false;
+            }
+            _audioFloat = actualFloat;
             _audioRate = wf.SampleRate;
             _audioCh = wf.Channels;
 
@@ -382,9 +417,16 @@ public sealed class Recorder : IDisposable
     {
         try
         {
-            using var c = string.IsNullOrWhiteSpace(_audioDeviceId)
-                ? new WasapiLoopbackCapture()
-                : new WasapiLoopbackCapture(new MMDeviceEnumerator().GetDevice(_audioDeviceId));
+            // Same resolution path as StartLoopback (#15): probe and capture must
+            // describe the same endpoint. If a configured device is unresolvable we
+            // keep the defaults here, and StartLoopback fails the attempt cleanly
+            // (retry without system audio) instead of swapping endpoints silently.
+            if (!TryResolveLoopbackDevice(_audioDeviceId ?? "", out var device))
+            {
+                AppendCaptureLog(_captureLogPath, "ProbeAudio: configured device unresolvable: " + _audioDeviceId);
+                return;
+            }
+            using var c = device != null ? new WasapiLoopbackCapture(device) : new WasapiLoopbackCapture();
             _audioFloat = c.WaveFormat.Encoding == WaveFormatEncoding.IeeeFloat;
             _audioRate = c.WaveFormat.SampleRate; _audioCh = c.WaveFormat.Channels;
         }
@@ -600,21 +642,6 @@ public sealed class Recorder : IDisposable
         }
         File.Move(tmpPath, finalPath);
         return finalPath;
-    }
-
-    /// <summary>Lossless trim (-c copy) for the clip manager.</summary>
-    public static async Task<string?> TrimAsync(string input, double startSec, double lengthSec)
-    {
-        string outPath = Path.Combine(Path.GetDirectoryName(input)!,
-            Path.GetFileNameWithoutExtension(input) + "_trim.mp4");
-        var psi = new ProcessStartInfo(FfmpegPath)
-        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
-        foreach (var a in new[] { "-y", "-ss", startSec.ToString("0.###"), "-i", input,
-                   "-t", lengthSec.ToString("0.###"), "-c", "copy", "-avoid_negative_ts", "make_zero", outPath })
-            psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        await p.WaitForExitAsync();
-        return p.ExitCode == 0 && File.Exists(outPath) ? outPath : null;
     }
 
     // --------- Device/window enumeration for UI ---------

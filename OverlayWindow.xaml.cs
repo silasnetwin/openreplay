@@ -389,7 +389,6 @@ public partial class OverlayWindow : Window
                 FontSize = 12,
                 Cursor = System.Windows.Input.Cursors.Hand,
                 BorderThickness = new Thickness(0),
-                FocusVisualStyle = null,
                 Background = new SolidColorBrush(active ? System.Windows.Media.Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF) : System.Windows.Media.Colors.Transparent),
                 Foreground = new SolidColorBrush(active ? System.Windows.Media.Colors.White : System.Windows.Media.Color.FromRgb(0xB8, 0xB8, 0xC0)),
                 FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal

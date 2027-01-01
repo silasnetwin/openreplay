@@ -5,12 +5,6 @@ using System.Text.Json;
 
 namespace OpenReplay;
 
-// --- Overlay style modes (NVIDIA App style left-sidebar, floating card) ---
-public enum OverlayStyle { LeftSidebar, FloatingCard }
-
-// --- Smart auto-clip sensitivity levels ---
-public enum AutoClipSensitivity { Low = 1, Medium = 2, High = 3 }
-
 // --- Capture target mode ---
 public enum CaptureMode { Desktop, Window }
 
@@ -117,16 +111,7 @@ public sealed class Config
     public double OverlayX { get; set; }
     public double OverlayY { get; set; }
 
-    // --- NVIDIA-style overlay mode ---
-    public OverlayStyle OverlayStyle { get; set; } = OverlayStyle.LeftSidebar; // LeftSidebar | FloatingCard
-
-    // --- Smart Auto-Clips ---
-    public bool AutoClipsEnabled { get; set; } = false;
-    public AutoClipSensitivity AutoClipSensitivity { get; set; } = AutoClipSensitivity.Medium;
-    public double AutoClipCooldownSeconds { get; set; } = 60.0;
-
     public string Encoder { get; set; } = "Auto"; // Auto | h264_nvenc | h264_amf | h264_qsv | libx264
-    public string Theme { get; set; } = "AppleDarkGlass"; // AppleDarkGlass | Dark | TeenageEngineering
     public double GlassIntensity { get; set; } = 0.35; // 0.0 = solid/off, 1.0 = max liquid glass
     public string OutputFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "OpenReplay");
     public Hotkey SaveHotkey { get; set; } = new() { Mods = 1, Vk = 0x30 };        // Alt+0
@@ -166,7 +151,6 @@ public sealed class Config
                     c.SettingsVersion = 3;
                     changed = true;
                 }
-                if (string.IsNullOrWhiteSpace(c.Theme)) { c.Theme = "AppleDarkGlass"; changed = true; }
                 if (string.IsNullOrWhiteSpace(c.ToastPosition)) { c.ToastPosition = "TopRight"; changed = true; }
                 if (c.SettingsVersion < 4)
                 {

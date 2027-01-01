@@ -557,7 +557,7 @@ public partial class MainWindow : Window
             Height = 2,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
             Width = 0,
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x19, 0xC3, 0x7D))
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xBF, 0xF8, 0x3E))
         };
         var progressHost = new System.Windows.Controls.Grid
         {

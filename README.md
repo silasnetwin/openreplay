@@ -78,7 +78,7 @@ in `%APPDATA%\OpenReplay\config.json`.
 - **Clip editor** — maximise the preview, seek by clicking the timeline, drag or type the trim range, preview-only volume/mute, then save new, replace the original (with confirmation), or **export for Discord**.
 - **Toasts** — unobtrusive save/update notifications, positionable and disableable.
 - **Themes** — built-in dark themes with adjustable glass intensity.
-- **Auto updates** — signed-off release zips from GitHub Releases swap in place and relaunch.
+- **Auto updates** — release zips from GitHub Releases are checked against the SHA-256 digest GitHub publishes, then swap in place and relaunch.
 
 ## Configuration & files
 

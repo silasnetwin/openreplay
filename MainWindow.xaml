@@ -557,6 +557,25 @@
                                         <CheckBox x:Name="CfgMicEnabledCheck" Content="Mikrofon aufnehmen"/>
                                     </StackPanel>
                                 </Grid>
+                                <Grid Margin="0,16,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="System-Lautstärke" Style="{StaticResource FieldLabel}"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <Slider x:Name="SysGainSlider" Minimum="0" Maximum="2" TickFrequency="0.05" IsSnapToTickEnabled="True" SmallChange="0.05" LargeChange="0.1"/>
+                                            <TextBlock x:Name="SysGainValueText" Grid.Column="1" Margin="10,0,0,0" Foreground="#A3A3A3" VerticalAlignment="Center" Text="100 %"/>
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Mikrofon-Lautstärke" Style="{StaticResource FieldLabel}"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <Slider x:Name="MicGainSlider" Minimum="0" Maximum="2" TickFrequency="0.05" IsSnapToTickEnabled="True" SmallChange="0.05" LargeChange="0.1"/>
+                                            <TextBlock x:Name="MicGainValueText" Grid.Column="1" Margin="10,0,0,0" Foreground="#A3A3A3" VerticalAlignment="Center" Text="100 %"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
                             </StackPanel>
                         </Border>
 

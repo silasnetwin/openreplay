@@ -124,6 +124,7 @@ public partial class App : System.Windows.Application
         }
 
         _cfg = Config.Load();
+        _ = Task.Run(() => ThumbnailService.PruneOrphans(new[] { _cfg.OutputFolder }));
         _main = new MainWindow(_cfg);
         _overlay = new OverlayWindow();
         _overlay.Init(_cfg);

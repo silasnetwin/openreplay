@@ -164,6 +164,40 @@ public static class ThumbnailService
         catch { }
     }
 
+    /// <summary>
+    /// Deletes cached thumbnail files whose source clip no longer exists in the given
+    /// clip folders. Files that do not follow the cache naming scheme are kept.
+    /// </summary>
+    public static int PruneOrphans(IEnumerable<string> clipsFolders)
+    {
+        int removed = 0;
+        try
+        {
+            if (!Directory.Exists(ThumbDir)) return 0;
+            var validPrefixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var folder in clipsFolders)
+            {
+                if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) continue;
+                foreach (var file in Directory.EnumerateFiles(folder, "*.mp4"))
+                {
+                    if (file.EndsWith(".tmp.mp4", StringComparison.OrdinalIgnoreCase)) continue;
+                    validPrefixes.Add(PathPrefix(file) + "_");
+                }
+            }
+
+            foreach (var file in Directory.EnumerateFiles(ThumbDir))
+            {
+                string name = Path.GetFileName(file);
+                // Cache names are <40 hex path hash>_<version>_<kind>. Leave other files alone.
+                if (name.Length < 41 || name[40] != '_') continue;
+                if (validPrefixes.Contains(name[..41])) continue;
+                try { File.Delete(file); removed++; } catch { }
+            }
+        }
+        catch { }
+        return removed;
+    }
+
     /// <summary>Removes every cached poster/sprite/duration for a video path (clip delete).</summary>
     public static void DeleteCachedForVideo(string videoPath)
     {

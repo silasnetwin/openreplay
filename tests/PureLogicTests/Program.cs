@@ -45,6 +45,30 @@ try
     clone.Fps = 120;
     Check(clone.Fps == 120 && defaults.Fps == 60, "Config.Clone is independent");
 
+    // --- ThumbnailService.PruneOrphans removes cache files for deleted clips ---
+    string thumbRoot = Path.Combine(Path.GetTempPath(), "OpenReplay", "PureLogicTests", Guid.NewGuid().ToString("N"));
+    string thumbFolder = Path.Combine(thumbRoot, "clips");
+    Directory.CreateDirectory(thumbFolder);
+    string liveClip = Path.Combine(thumbFolder, "live.mp4");
+    string goneClip = Path.Combine(thumbFolder, "gone.mp4");
+    File.WriteAllBytes(liveClip, new byte[] { 1, 2, 3 });
+    File.WriteAllBytes(goneClip, new byte[] { 1, 2, 3 });
+    var livePaths = ThumbnailService.GetPaths(liveClip);
+    var gonePaths = ThumbnailService.GetPaths(goneClip);
+    File.WriteAllText(livePaths.PosterPath, "live");
+    File.WriteAllText(gonePaths.PosterPath, "gone");
+    File.WriteAllText(Path.Combine(ThumbnailService.ThumbDir, "not-a-cache-file.txt"), "keep");
+    File.Delete(goneClip);
+    ThumbnailService.PruneOrphans(new[] { thumbFolder });
+    Check(File.Exists(livePaths.PosterPath) && !File.Exists(gonePaths.PosterPath),
+        "ThumbnailService.PruneOrphans keeps live cache and deletes orphan cache");
+    Check(File.Exists(Path.Combine(ThumbnailService.ThumbDir, "not-a-cache-file.txt")),
+        "ThumbnailService.PruneOrphans keeps unknown cache files");
+    try { File.Delete(livePaths.PosterPath); } catch { }
+    try { File.Delete(Path.Combine(ThumbnailService.ThumbDir, "not-a-cache-file.txt")); } catch { }
+    try { File.Delete(liveClip); } catch { }
+    try { Directory.Delete(thumbRoot, recursive: true); } catch { }
+
     // --- GameDetector / clip metadata via sidecars ---
     string root = Path.Combine(Path.GetTempPath(), "OpenReplay", "PureLogicTests", Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(root);

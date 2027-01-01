@@ -125,20 +125,32 @@ public sealed class Recorder : IDisposable
         Directory.CreateDirectory(SegmentDir);
         foreach (var f in Directory.EnumerateFiles(SegmentDir)) TryDelete(f);
 
-        bool started = await TryStartWithCandidates(cfg, forceGdiDesktop: false);
+        // Microphone guard: a missing or invalid microphone device must not stop video capture.
+        Config runCfg = cfg;
+        string micNote = "";
+        if (cfg.Mic && !MicrophoneAvailable(cfg.MicDevice, out int micCount))
+        {
+            string detail = micCount <= 0 ? "no microphone devices found" : $"device {cfg.MicDevice} not found (devices: {micCount})";
+            AppendCaptureLog(_captureLogPath, "Mic unavailable: " + detail + "; starting without microphone");
+            runCfg = cfg.Clone();
+            runCfg.Mic = false;
+            micNote = " (no microphone)";
+        }
+
+        bool started = await TryStartWithCandidates(runCfg, forceGdiDesktop: false);
 
         // Desktop fallback: if ddagrab/GPU path fails, try universal gdigrab desktop capture.
-        if (!started && !UseWindowCapture(cfg))
+        if (!started && !UseWindowCapture(runCfg))
         {
             Status("Desktop capture fallback (gdigrab)...");
-            started = await TryStartWithCandidates(cfg, forceGdiDesktop: true);
+            started = await TryStartWithCandidates(runCfg, forceGdiDesktop: true);
         }
 
         // Audio fallback: keep video capture running even if audio device is broken.
-        if (!started && cfg.Audio && IsAudioUnavailableError(_lastFfmpegError))
+        if (!started && runCfg.Audio && IsAudioUnavailableError(_lastFfmpegError))
         {
             Status("Audio device unavailable - starting without system audio...");
-            var noAudio = cfg.Clone();
+            var noAudio = runCfg.Clone();
             noAudio.Audio = false;
             started = await TryStartWithCandidates(noAudio, forceGdiDesktop: false);
             if (!started && !UseWindowCapture(noAudio))
@@ -148,7 +160,7 @@ public sealed class Recorder : IDisposable
                 _pruneTimer = new System.Threading.Timer(_ => Prune(noAudio.BufferSeconds), null, 1000, 2000);
                 EnsureWatchdog(noAudio);
                 string target = CaptureTargetLabel(noAudio);
-                Status($"● BUFFERING · {noAudio.Fps} FPS · {ActiveEncoder} · {noAudio.BitrateMbps} Mbps · {target} (no system audio)");
+                Status($"● BUFFERING · {noAudio.Fps} FPS · {ActiveEncoder} · {noAudio.BitrateMbps} Mbps · {target} (no system audio){micNote}");
                 return;
             }
         }
@@ -163,14 +175,29 @@ public sealed class Recorder : IDisposable
             return;
         }
 
-        try { Directory.CreateDirectory(cfg.OutputFolder); } catch { }
+        try { Directory.CreateDirectory(runCfg.OutputFolder); } catch { }
 
-        _pruneTimer = new System.Threading.Timer(_ => Prune(cfg.BufferSeconds), null, 1000, 2000);
-        EnsureWatchdog(cfg);
-        string target2 = CaptureTargetLabel(cfg);
-        string ok = $"● BUFFERING · {cfg.Fps} FPS · {ActiveEncoder} · {cfg.BitrateMbps} Mbps · {target2}";
+        _pruneTimer = new System.Threading.Timer(_ => Prune(runCfg.BufferSeconds), null, 1000, 2000);
+        EnsureWatchdog(runCfg);
+        string target2 = CaptureTargetLabel(runCfg);
+        string ok = $"● BUFFERING · {runCfg.Fps} FPS · {ActiveEncoder} · {runCfg.BitrateMbps} Mbps · {target2}{micNote}";
         AppendCaptureLog(_captureLogPath, "START OK: " + ok);
         Status(ok);
+    }
+
+    /// <summary>Checks that the configured microphone device index exists.</summary>
+    private static bool MicrophoneAvailable(int deviceIndex, out int deviceCount)
+    {
+        try
+        {
+            deviceCount = WaveIn.DeviceCount;
+            return deviceCount > 0 && deviceIndex >= 0 && deviceIndex < deviceCount;
+        }
+        catch
+        {
+            deviceCount = 0;
+            return false;
+        }
     }
 
     private async Task<bool> TryStartWithCandidates(Config cfg, bool forceGdiDesktop)

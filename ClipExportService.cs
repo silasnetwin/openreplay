@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Text.RegularExpressions;
 
 namespace OpenReplay;
 
@@ -39,17 +40,18 @@ public static class ClipExportService
         string encoder = await PickBestEncoderAsync();
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
 
+        int audioStreams = await CountAudioStreamsAsync(input);
         var args = new List<string>
         {
             "-y",
             "-ss", startSec.ToString("0.###", CultureInfo.InvariantCulture),
             "-t", duration.ToString("0.###", CultureInfo.InvariantCulture),
             "-i", input,
-            "-map", "0:v:0",
-            "-map", "0:a?",
         };
 
-        // Mix all audio tracks down to one stereo track for Discord compatibility.
+        // Mix all audio tracks (e.g. SeparateTracks recordings) down to one stereo
+        // track for Discord compatibility.
+        AddVideoAndAudioMap(args, audioStreams);
         args.AddRange(new[] { "-ac", "2" });
 
         // Video encoder settings
@@ -100,13 +102,13 @@ public static class ClipExportService
         if (encoder != "libx264")
         {
             try { File.Delete(outputPath); } catch { }
-            return await ExportForDiscordAsyncSoftware(input, startSec, endSec, videoKbps, audioKbps, outputPath);
+            return await ExportForDiscordAsyncSoftware(input, startSec, endSec, videoKbps, audioKbps, audioStreams, outputPath);
         }
 
         return null;
     }
 
-    private static async Task<string?> ExportForDiscordAsyncSoftware(string input, double startSec, double endSec, int videoKbps, int audioKbps, string outputPath)
+    private static async Task<string?> ExportForDiscordAsyncSoftware(string input, double startSec, double endSec, int videoKbps, int audioKbps, int audioStreams, string outputPath)
     {
         var args = new List<string>
         {
@@ -114,17 +116,53 @@ public static class ClipExportService
             "-ss", startSec.ToString("0.###", CultureInfo.InvariantCulture),
             "-t", Math.Max(0.1, endSec - startSec).ToString("0.###", CultureInfo.InvariantCulture),
             "-i", input,
-            "-map", "0:v:0",
-            "-map", "0:a?",
+        };
+        AddVideoAndAudioMap(args, audioStreams);
+        args.AddRange(new[]
+        {
             "-ac", "2",
             "-c:v", "libx264", "-preset", "veryfast",
             "-b:v", $"{videoKbps}k", "-maxrate", $"{videoKbps}k", "-bufsize", $"{videoKbps * 2}k",
             "-c:a", "aac", "-b:a", $"{audioKbps}k",
             "-movflags", "+faststart",
             outputPath
-        };
+        });
         var (ok, _) = await RunFfmpegAsync(args);
         return ok && File.Exists(outputPath) ? outputPath : null;
+    }
+
+    private static void AddVideoAndAudioMap(List<string> args, int audioStreams)
+    {
+        args.AddRange(new[] { "-map", "0:v:0" });
+        if (audioStreams <= 0)
+        {
+            // Keep video-only clips exportable.
+            args.AddRange(new[] { "-map", "0:a?" });
+            return;
+        }
+        if (audioStreams == 1)
+        {
+            args.AddRange(new[] { "-map", "0:a:0" });
+            return;
+        }
+        // Multiple audio tracks: mix them into one stereo track instead of keeping
+        // every track as a separate stream in the output.
+        var inputs = string.Concat(Enumerable.Range(0, audioStreams).Select(i => $"[0:a:{i}]"));
+        args.AddRange(new[]
+        {
+            "-filter_complex", $"{inputs}amix=inputs={audioStreams}:duration=longest:normalize=0[aout]",
+            "-map", "[aout]"
+        });
+    }
+
+    private static async Task<int> CountAudioStreamsAsync(string input)
+    {
+        try
+        {
+            var (_, err) = await RunFfmpegAsync(new List<string> { "-hide_banner", "-i", input });
+            return Regex.Matches(err, @"Stream #0:\d+.*Audio:").Count;
+        }
+        catch { return 0; }
     }
 
     public static async Task<string> PickBestEncoderAsync()

@@ -4,6 +4,51 @@ All notable changes to OpenReplay are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2027-01-01
+
+### Added
+- Deleted clips (and their metadata sidecars) now move to the Windows
+  Recycle Bin instead of being permanently deleted — recoverable from there.
+- Fast pure-logic tests (`tests/PureLogicTests`, 21 checks) run in CI;
+  the clip-workflow smoke-test project is now built in CI too.
+
+### Changed
+- License: MIT → AGPL-3.0-or-later. OpenReplay stays free software, but
+  distributed/network-used modified versions must stay open under the AGPL.
+- Clip library shows **all** clips (the newest-60 silent cap is gone).
+- Tray menu is now consistently English ("Check for Updates").
+- Removed the non-functional Theme selector and unused settings/dead code
+  (auto-clip/overlay-style config, `DualRangeSlider`, `WindowBlurHelper`,
+  unused `Recorder.TrimAsync`).
+
+### Fixed
+- Startup ffmpeg cleanup only kills true orphans from OpenReplay's own
+  folders — a shared PATH ffmpeg owned by another app is never touched.
+- Config: atomic writes, timestamped backup + log for corrupt configs,
+  null-safe load (one bad field no longer resets all settings).
+- Thumbnails: fresh cache after replace-original, cached durations (no
+  ffmpeg probe per card/refresh), cache cleanup on delete.
+- Clip editor replace-original is failure-safe (backup outside the
+  library scan, restore on failed swap, temp cleanup).
+- Discord export mixes SeparateTracks audio into one stereo track.
+- Auto-updater verifies the downloaded zip against GitHub's published
+  SHA-256 digest before installing; uninstaller stops orphan ffmpeg,
+  retries removal and cleans the per-user Inter font.
+- Typed capture settings are validated before saving (invalid values
+  keep the previous valid setting instead of breaking ffmpeg).
+- Visible keyboard-focus ring on all controls (focus indicator is no
+  longer suppressed globally).
+- Audio loopback: probe and capture resolve the same device; a missing
+  configured device or format mismatch fails cleanly instead of
+  corrupting the raw audio pipe.
+
+### Verified
+- Release build 0 warnings/errors; pure-logic tests pass (21 checks);
+  smoke-test project builds; CI green on this release.
+
+Special thanks to @syphon161 for the 17 issues and 9 pull requests
+behind most of the fixes above — every PR was reviewed and merged.
+
 ## [1.5.0] - 2027-01-01
 
 ### Added
@@ -36,5 +81,6 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - In-app auto updater via GitHub Releases (startup + tray menu check),
   per-user installer via `scripts/install.ps1`.
 
+[1.6.0]: https://github.com/silasnetwin/openreplay/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/silasnetwin/openreplay/compare/v1.4.2...v1.5.0
 [1.4.2]: https://github.com/silasnetwin/openreplay/releases/tag/v1.4.2

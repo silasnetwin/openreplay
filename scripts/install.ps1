@@ -4,7 +4,7 @@
     %LOCALAPPDATA%\Programs\OpenReplay (+ Desktop/Start-Menu shortcuts, uninstall entry)
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\install.ps1
-  powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -FromZip .\publish\OpenReplay-v1.5.0-win-x64.zip
+  powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -FromZip .\publish\OpenReplay-v1.6.0-win-x64.zip
 #>
 param(
     [string]$FromZip = "",

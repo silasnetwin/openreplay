@@ -78,6 +78,12 @@ try
 
         library.Rename(noSidecar, "Desktop", "Renamed");
         Check(ClipMetadata.TryReadForVideo(noSidecar)?.Title == "Renamed", "ClipLibrary.Rename persists title");
+        ClipMetadata.WriteForVideo(noSidecar, new ClipMetadata { Game = "  Minecraft  ", Title = "  My Clip  " });
+        var normalized = ClipMetadata.TryReadForVideo(noSidecar);
+        Check(normalized?.Game == "Minecraft" && normalized.Title == "My Clip", "ClipMetadata trims game and title");
+        ClipMetadata.WriteForVideo(noSidecar, new ClipMetadata { Game = "Desktop", Title = "   " });
+        Check(ClipMetadata.TryReadForVideo(noSidecar)?.Title == null, "ClipMetadata stores blank title as null");
+        Check(!File.Exists(ClipMetadata.SidecarPathForVideo(noSidecar) + ".tmp"), "ClipMetadata leaves no temp sidecar behind");
     }
     finally
     {

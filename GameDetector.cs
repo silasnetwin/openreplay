@@ -19,12 +19,24 @@ public sealed class ClipMetadata
 
     public static void WriteForVideo(string videoPath, ClipMetadata meta)
     {
+        string sidecar = SidecarPathForVideo(videoPath);
+        string tmp = sidecar + ".tmp";
         try
         {
+            meta.Game = string.IsNullOrWhiteSpace(meta.Game) ? "Desktop" : meta.Game.Trim();
+            meta.Title = string.IsNullOrWhiteSpace(meta.Title) ? null : meta.Title.Trim();
+            string? dir = Path.GetDirectoryName(sidecar);
+            if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
             string json = JsonSerializer.Serialize(meta, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(SidecarPathForVideo(videoPath), json);
+            // Write to a temp file and move it into place so a crash or full disk
+            // cannot leave a truncated sidecar that would hide the clip's game/title.
+            File.WriteAllText(tmp, json);
+            File.Move(tmp, sidecar, overwrite: true);
         }
-        catch { }
+        catch
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+        }
     }
 
     public static ClipMetadata? TryReadForVideo(string videoPath)
@@ -34,7 +46,11 @@ public sealed class ClipMetadata
             string p = SidecarPathForVideo(videoPath);
             if (!File.Exists(p)) return null;
             var meta = JsonSerializer.Deserialize<ClipMetadata>(File.ReadAllText(p));
-            if (meta != null && string.IsNullOrWhiteSpace(meta.Game)) meta.Game = "Desktop";
+            if (meta != null)
+            {
+                meta.Game = string.IsNullOrWhiteSpace(meta.Game) ? "Desktop" : meta.Game.Trim();
+                meta.Title = string.IsNullOrWhiteSpace(meta.Title) ? null : meta.Title.Trim();
+            }
             return meta;
         }
         catch { return null; }

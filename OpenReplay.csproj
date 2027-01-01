@@ -12,7 +12,7 @@
     <Platforms>x64</Platforms>
     <!-- Only Version: Assembly/File/Informational versions derive from it,
          so publish.ps1 -Version X stamps the whole build consistently. -->
-    <Version>1.4.2</Version>
+    <Version>1.5.0</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup>

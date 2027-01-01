@@ -3,9 +3,9 @@
   Builds a Release zip for GitHub (consumed by the in-app auto updater).
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\publish.ps1
-  powershell -ExecutionPolicy Bypass -File scripts\publish.ps1 -Version 1.4.3
+  powershell -ExecutionPolicy Bypass -File scripts\publish.ps1 -Version 1.5.1
 .EXAMPLE
-  gh release create v1.4.3 publish\OpenReplay-v1.4.3-win-x64.zip --title "OpenReplay v1.4.3" --notes "…"
+  gh release create v1.5.1 publish\OpenReplay-v1.5.1-win-x64.zip --title "OpenReplay v1.5.1" --notes "see CHANGELOG.md"
 #>
 param(
     [string]$Version = "",

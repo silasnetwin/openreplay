@@ -22,3 +22,6 @@ Thumbs.db
 
 build_out*.txt
 
+# Design tooling exports (not app assets)
+stitch-screens/
+

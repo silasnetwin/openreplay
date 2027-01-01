@@ -65,12 +65,25 @@ public sealed class HotkeyService : IDisposable
         UnregisterHotKey(h, IdOverlay);
 
         SaveHotkeyRegistered = TryRegister(h, IdSave, cfg.SaveHotkey, out int saveError);
-        OverlayHotkeyRegistered = TryRegister(h, IdOverlay, cfg.OverlayHotkey, out int overlayError);
         SaveHotkeyError = SaveHotkeyRegistered ? "" : DescribeError(cfg.SaveHotkey, saveError);
-        OverlayHotkeyError = OverlayHotkeyRegistered ? "" : DescribeError(cfg.OverlayHotkey, overlayError);
+        if (SameCombo(cfg.SaveHotkey, cfg.OverlayHotkey))
+        {
+            // Windows reports "already registered" here, which wrongly blames another app.
+            OverlayHotkeyRegistered = false;
+            OverlayHotkeyError = $"{cfg.OverlayHotkey.Display} ist bereits als Speicher-Hotkey belegt. Wähle in den Einstellungen eine andere Tastenkombination.";
+        }
+        else
+        {
+            OverlayHotkeyRegistered = TryRegister(h, IdOverlay, cfg.OverlayHotkey, out int overlayError);
+            OverlayHotkeyError = OverlayHotkeyRegistered ? "" : DescribeError(cfg.OverlayHotkey, overlayError);
+        }
 
         LastStatus = BuildStatus(cfg);
     }
+
+    /// <summary>True when both hotkeys are assigned and use the same key and modifiers.</summary>
+    public static bool SameCombo(Hotkey a, Hotkey b)
+        => a.Vk != 0 && b.Vk != 0 && a.Vk == b.Vk && a.Mods == b.Mods;
 
     private static bool TryRegister(IntPtr hWnd, int id, Hotkey hotkey, out int error)
     {
@@ -113,7 +126,12 @@ public sealed class HotkeyService : IDisposable
         string overlay = OverlayHotkeyRegistered ? cfg.OverlayHotkey.Display : $"{cfg.OverlayHotkey.Display} (nicht verfügbar)";
         if (SaveHotkeyRegistered && OverlayHotkeyRegistered)
             return $"Hotkeys aktiv: Speichern {save} | Overlay {overlay}";
-        string issue = !SaveHotkeyRegistered ? SaveHotkeyError : OverlayHotkeyError;
+        string issue = (!SaveHotkeyRegistered, !OverlayHotkeyRegistered) switch
+        {
+            (true, true) => $"{SaveHotkeyError} {OverlayHotkeyError}",
+            (true, false) => SaveHotkeyError,
+            _ => OverlayHotkeyError,
+        };
         return $"Hotkey-Problem: {issue}";
     }
 

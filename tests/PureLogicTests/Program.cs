@@ -32,6 +32,14 @@ try
     Check(Hotkey.Parse("BogusToken").Vk == 0, "Hotkey.Parse unknown token is unassigned");
     Check(Hotkey.Parse("Space").Vk == 0x20, "Hotkey.Parse Space");
 
+    // --- HotkeyService.SameCombo detects duplicate hotkey bindings ---
+    Check(HotkeyService.SameCombo(new Hotkey { Mods = 2, Vk = 0x30 }, new Hotkey { Mods = 2, Vk = 0x30 }),
+        "SameCombo detects identical hotkeys");
+    Check(!HotkeyService.SameCombo(new Hotkey { Mods = 1, Vk = 0x30 }, new Hotkey { Mods = 2, Vk = 0x30 }),
+        "SameCombo ignores different modifiers");
+    Check(!HotkeyService.SameCombo(new Hotkey { Mods = 0, Vk = 0 }, new Hotkey { Mods = 0, Vk = 0 }),
+        "SameCombo ignores unassigned hotkeys");
+
     // --- Config defaults & clone (no file IO: Load/Save touch %APPDATA%) ---
     var defaults = new Config();
     Check(defaults.SettingsVersion == 5 && defaults.BufferSeconds == 30 && defaults.Fps == 60

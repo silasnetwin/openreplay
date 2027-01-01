@@ -17,6 +17,9 @@ public partial class MainWindow : Window
     private string _clipSearchText = "";
     private string _sortMode = "newest";
     private int _refreshGeneration;
+    private int _renderClipLimit = 200;
+    private string _cachedGameName = "Desktop";
+    private DateTime _cachedGameNameAt = DateTime.MinValue;
 
     public MainWindow(Config cfg)
     {
@@ -48,6 +51,7 @@ public partial class MainWindow : Window
             ClipSearchBox.TextChanged += (_, _) =>
             {
                 _clipSearchText = ClipSearchBox.Text ?? "";
+                _renderClipLimit = 200;
                 UpdateClipSearchPlaceholder();
                 ApplyClipFilter();
             };
@@ -72,13 +76,16 @@ public partial class MainWindow : Window
 
         GlassSlider.Value = Math.Clamp(_cfg.GlassIntensity, 0, 1);
         UpdateGlassLabel();
+        var glassSaveTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        glassSaveTimer.Tick += (_, _) => { glassSaveTimer.Stop(); _cfg.Save(); };
         GlassSlider.ValueChanged += (_, _) =>
         {
             _cfg.GlassIntensity = Math.Clamp(GlassSlider.Value, 0, 1);
             UpdateGlassLabel();
             ApplyGlassIntensity();
             GlassChanged?.Invoke();
-            _cfg.Save();
+            glassSaveTimer.Stop();
+            glassSaveTimer.Start(); // debounce disk writes while dragging
         };
         GlassOffBtn.Click += (_, _) => GlassSlider.Value = 0;
         GlassMaxBtn.Click += (_, _) => GlassSlider.Value = 1;
@@ -234,15 +241,26 @@ public partial class MainWindow : Window
         {
             SidebarStatusText.Text = $"{_cfg.BufferSeconds}s";
             SidebarStatusText.ToolTip = $"Buffer aktiv · {_cfg.BufferSeconds}s · {_cfg.Fps} FPS";
-            try
+            // Avoid process-scan on UI thread every status update; refresh game name at most every 5s.
+            if ((DateTime.UtcNow - _cachedGameNameAt) > TimeSpan.FromSeconds(5))
             {
-                string g = GameDetector.GetActiveGameName();
-                if (!string.IsNullOrWhiteSpace(g) && !string.Equals(g, "Desktop", StringComparison.OrdinalIgnoreCase))
-                    CaptureSummaryText.Text = g.Length > 26 ? g[..26] : g;
-                else
-                    CaptureSummaryText.Text = "Desktop";
+                _cachedGameNameAt = DateTime.UtcNow;
+                _ = Task.Run(() =>
+                {
+                    try { return GameDetector.GetActiveGameName(); } catch { return "Desktop"; }
+                }).ContinueWith(t =>
+                {
+                    string g = t.IsCompletedSuccessfully ? t.Result : "Desktop";
+                    _cachedGameName = string.IsNullOrWhiteSpace(g) ? "Desktop" : g;
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (CaptureSummaryText == null) return;
+                        CaptureSummaryText.Text = (!string.IsNullOrWhiteSpace(_cachedGameName) && !string.Equals(_cachedGameName, "Desktop", StringComparison.OrdinalIgnoreCase))
+                            ? (_cachedGameName.Length > 26 ? _cachedGameName[..26] : _cachedGameName)
+                            : "Desktop";
+                    }));
+                });
             }
-            catch { }
             SidebarStatusDot.Fill = red;
             if (SidebarStatusDetailText != null)
             {
@@ -364,10 +382,16 @@ public partial class MainWindow : Window
         // not freeze the window. A newer refresh wins over an older, slower scan.
         int generation = ++_refreshGeneration;
         string folder = _cfg.OutputFolder;
+        if (LoadingStatePanel != null) LoadingStatePanel.Visibility = Visibility.Visible;
         List<ClipLibraryEntry> clips;
         try { clips = await Task.Run(() => _clipLibrary.List(folder, int.MaxValue).ToList()); }
-        catch { return; }
+        catch
+        {
+            if (generation == _refreshGeneration && LoadingStatePanel != null) LoadingStatePanel.Visibility = Visibility.Collapsed;
+            return;
+        }
         if (generation != _refreshGeneration) return;
+        if (LoadingStatePanel != null) LoadingStatePanel.Visibility = Visibility.Collapsed;
 
         _allClips.Clear();
         _allClips.AddRange(clips);
@@ -415,6 +439,7 @@ public partial class MainWindow : Window
             btn.Click += (_, _) =>
             {
                 _selectedGameFilter = p.value;
+                _renderClipLimit = 200;
                 BuildGameFilterPills();
                 ApplyClipFilter();
             };
@@ -491,7 +516,7 @@ public partial class MainWindow : Window
             {
                 HintCenterText.Text = _allClips.Count == 0
                     ? $"Drücke {_cfg.SaveHotkey.Display} im Spiel, um den letzten Moment zu sichern."
-                    : "Keine Clips passen zu dieser Suche oder diesem Filter.";
+                    : "No clips match this search or filter.";
             }
             return;
         }
@@ -499,8 +524,26 @@ public partial class MainWindow : Window
         EmptyStatePanel.Visibility = Visibility.Collapsed;
         ClipListPanel.Visibility = Visibility.Visible;
 
-        foreach (var clip in list)
+        int renderCount = Math.Min(list.Count, _renderClipLimit);
+        for (int i = 0; i < renderCount; i++)
+        {
+            var clip = list[i];
             ClipListPanel.Children.Add(CreateClipCard(clip.File, clip.Game, clip.Title));
+        }
+
+        if (list.Count > renderCount)
+        {
+            var moreBtn = new System.Windows.Controls.Button
+            {
+                Content = $"Show more ({list.Count - renderCount} remaining)",
+                Height = 36,
+                Margin = new Thickness(8, 8, 8, 16),
+                Padding = new Thickness(16, 0, 16, 0),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left
+            };
+            moreBtn.Click += (_, _) => { _renderClipLimit += 200; ApplyClipFilter(); };
+            ClipListPanel.Children.Add(moreBtn);
+        }
 
         Dispatcher.BeginInvoke(new Action(UpdateGridColumns), System.Windows.Threading.DispatcherPriority.Loaded);
     }
@@ -661,13 +704,27 @@ public partial class MainWindow : Window
         titleGrid.Children.Add(titleText);
         body.Children.Add(titleGrid);
 
-        // Meta line: [monitor] Lokal · 55,1 MB · Heute
+        // Meta line: [app icon] 55,1 MB · Heute
         var metaPanel = new System.Windows.Controls.StackPanel
         {
             Orientation = System.Windows.Controls.Orientation.Horizontal,
             Margin = new Thickness(14, 7, 12, 13)
         };
-        if (System.Windows.Application.Current?.TryFindResource("IcoMonitor") is Geometry monGeo)
+
+        var appIcon = GetGameIcon(gameName);
+        if (appIcon != null)
+        {
+            metaPanel.Children.Add(new System.Windows.Controls.Image
+            {
+                Source = appIcon,
+                Width = 16,
+                Height = 16,
+                Stretch = Stretch.Uniform,
+                VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                SnapsToDevicePixels = true
+            });
+        }
+        else if (System.Windows.Application.Current?.TryFindResource("IcoMonitor") is Geometry monGeo)
         {
             metaPanel.Children.Add(new System.Windows.Shapes.Path
             {
@@ -680,6 +737,7 @@ public partial class MainWindow : Window
                 VerticalAlignment = System.Windows.VerticalAlignment.Center
             });
         }
+
         var metaFg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3));
         System.Windows.Controls.TextBlock Meta(string t, double ml = 0) => new()
         {
@@ -689,27 +747,7 @@ public partial class MainWindow : Window
             Margin = new Thickness(ml, 0, 0, 0),
             VerticalAlignment = System.Windows.VerticalAlignment.Center
         };
-        // Game badge (colored initial tile, like Medal's game icon)
-        var badge = new System.Windows.Controls.Border
-        {
-            Width = 16,
-            Height = 16,
-            CornerRadius = new CornerRadius(4),
-            Background = GameBadgeBrush(gameName),
-            VerticalAlignment = System.Windows.VerticalAlignment.Center,
-            Child = new System.Windows.Controls.TextBlock
-            {
-                Text = string.IsNullOrWhiteSpace(gameName) ? "D" : gameName.Trim()[0].ToString(),
-                Foreground = System.Windows.Media.Brushes.White,
-                FontSize = 10,
-                FontWeight = FontWeights.Bold,
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-                VerticalAlignment = System.Windows.VerticalAlignment.Center
-            }
-        };
-        metaPanel.Children.Add(badge);
-        metaPanel.Children.Add(Meta("Lokal", 7));
-        metaPanel.Children.Add(Meta("·", 7));
+
         metaPanel.Children.Add(Meta(FormatSize(clip.Length), 7));
         metaPanel.Children.Add(Meta("·", 7));
         metaPanel.Children.Add(new System.Windows.Controls.TextBlock
@@ -852,24 +890,29 @@ public partial class MainWindow : Window
             progressFill.Width = 0;
         };
 
+        int lastSpriteIndex = -1;
         preview.MouseMove += (s, e) =>
         {
             if (spriteSource == null) return;
             double x = e.GetPosition(preview).X;
             double ratio = Math.Clamp(x / Math.Max(1, preview.ActualWidth), 0, 0.999);
             int index = Math.Clamp((int)(ratio * frameCount), 0, frameCount - 1);
-            try
+            if (index != lastSpriteIndex)
             {
-                int frameW = Math.Max(1, spriteSource.PixelWidth / frameCount);
-                int px = Math.Clamp(index * frameW, 0, Math.Max(0, spriteSource.PixelWidth - frameW));
-                int useW = (index == frameCount - 1) ? (spriteSource.PixelWidth - px) : frameW;
-                var crop = new CroppedBitmap(spriteSource, new Int32Rect(px, 0, Math.Max(1, useW), spriteSource.PixelHeight));
-                crop.Freeze();
-                spriteImage.Source = crop;
-                spriteImage.Visibility = Visibility.Visible;
-                posterImage.Opacity = 0;
+                lastSpriteIndex = index;
+                try
+                {
+                    int frameW = Math.Max(1, spriteSource.PixelWidth / frameCount);
+                    int px = Math.Clamp(index * frameW, 0, Math.Max(0, spriteSource.PixelWidth - frameW));
+                    int useW = (index == frameCount - 1) ? (spriteSource.PixelWidth - px) : frameW;
+                    var crop = new CroppedBitmap(spriteSource, new Int32Rect(px, 0, Math.Max(1, useW), spriteSource.PixelHeight));
+                    crop.Freeze();
+                    spriteImage.Source = crop;
+                }
+                catch { }
             }
-            catch { }
+            spriteImage.Visibility = Visibility.Visible;
+            posterImage.Opacity = 0;
 
             progressHost.Visibility = Visibility.Visible;
             progressTrack.Visibility = Visibility.Visible;
@@ -885,33 +928,45 @@ public partial class MainWindow : Window
             OpenClipEditor(clip.FullName);
         };
 
-        _ = LoadThumbsAsync(clip.FullName, posterImage, durationBadge, info =>
+        _ = LoadPosterAsync(clip.FullName, posterImage, durationBadge);
+        bool spriteLoading = false;
+        preview.MouseEnter += async (_, _) =>
         {
-            if (!string.IsNullOrEmpty(info.SpritePath) && File.Exists(info.SpritePath))
+            if (spriteSource != null || spriteLoading) return;
+            spriteLoading = true;
+            try
             {
-                try
+                var info = await Task.Run(() => ThumbnailService.EnsureSpriteAsync(clip.FullName));
+                if (!string.IsNullOrEmpty(info.SpritePath) && File.Exists(info.SpritePath))
                 {
-                    var sb = new BitmapImage();
-                    sb.BeginInit();
-                    sb.UriSource = new Uri(info.SpritePath, UriKind.Absolute);
-                    sb.CacheOption = BitmapCacheOption.OnLoad;
-                    sb.EndInit();
-                    sb.Freeze();
-                    spriteSource = sb;
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        try
+                        {
+                            var sb = new BitmapImage();
+                            sb.BeginInit();
+                            sb.UriSource = new Uri(info.SpritePath, UriKind.Absolute);
+                            sb.CacheOption = BitmapCacheOption.OnLoad;
+                            sb.EndInit();
+                            sb.Freeze();
+                            spriteSource = sb;
+                        }
+                        catch { }
+                    });
                 }
-                catch { }
             }
-        });
+            catch { }
+            finally { spriteLoading = false; }
+        };
 
         return card;
     }
 
-
-    private async Task LoadThumbsAsync(string videoPath, System.Windows.Controls.Image posterImage, System.Windows.Controls.Border durationBadge, Action<ClipThumbInfo> onReady)
+    private async Task LoadPosterAsync(string videoPath, System.Windows.Controls.Image posterImage, System.Windows.Controls.Border durationBadge)
     {
         try
         {
-            var info = await Task.Run(() => ThumbnailService.EnsureThumbnailsAsync(videoPath));
+            var info = await Task.Run(() => ThumbnailService.EnsurePosterAsync(videoPath));
             await Dispatcher.InvokeAsync(() =>
             {
                 if (File.Exists(info.PosterPath))
@@ -927,8 +982,6 @@ public partial class MainWindow : Window
 
                 if (durationBadge.Child is System.Windows.Controls.TextBlock tb && info.DurationSeconds > 0.5)
                     tb.Text = FormatDuration(info.DurationSeconds);
-
-                onReady(info);
             });
         }
         catch { }
@@ -962,6 +1015,57 @@ public partial class MainWindow : Window
             return false;
         normalized = $"{w}x{h}";
         return true;
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ImageSource?> s_gameIconCache = new(StringComparer.OrdinalIgnoreCase);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private struct SHFILEINFO
+    {
+        public IntPtr hIcon;
+        public int iIcon;
+        public uint dwAttributes;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string szDisplayName;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 80)]
+        public string szTypeName;
+    }
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr SHGetFileInfo(string pszPath, uint dwFileAttributes, out SHFILEINFO psfi, uint cbFileInfo, uint uFlags);
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+    private const uint SHGFI_ICON = 0x100;
+    private const uint SHGFI_SMALLICON = 0x1;
+
+    private static ImageSource? GetGameIcon(string gameName)
+    {
+        if (string.IsNullOrWhiteSpace(gameName) || string.Equals(gameName, "Desktop", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return s_gameIconCache.GetOrAdd(gameName, name =>
+        {
+            try
+            {
+                var proc = Process.GetProcessesByName(name).FirstOrDefault();
+                string? exe = null;
+                try { exe = proc?.MainModule?.FileName; } catch { }
+                if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe)) return null;
+
+                IntPtr res = SHGetFileInfo(exe, 0, out var shinfo, (uint)System.Runtime.InteropServices.Marshal.SizeOf<SHFILEINFO>(), SHGFI_ICON | SHGFI_SMALLICON);
+                if (res == IntPtr.Zero || shinfo.hIcon == IntPtr.Zero) return null;
+                try
+                {
+                    var img = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(
+                        shinfo.hIcon, Int32Rect.Empty, BitmapSizeOptions.FromWidthAndHeight(16, 16));
+                    img.Freeze();
+                    return (ImageSource)img;
+                }
+                finally
+                {
+                    DestroyIcon(shinfo.hIcon);
+                }
+            }
+            catch { return null; }
+        });
     }
 
     private static string ResolutionShort(string res) => res switch

@@ -64,12 +64,30 @@ public sealed class HotkeyService : IDisposable
         UnregisterHotKey(h, IdSave);
         UnregisterHotKey(h, IdOverlay);
 
+        bool duplicate = cfg.SaveHotkey.Mods == cfg.OverlayHotkey.Mods && cfg.SaveHotkey.Vk == cfg.OverlayHotkey.Vk;
+
         SaveHotkeyRegistered = TryRegister(h, IdSave, cfg.SaveHotkey, out int saveError);
-        OverlayHotkeyRegistered = TryRegister(h, IdOverlay, cfg.OverlayHotkey, out int overlayError);
         SaveHotkeyError = SaveHotkeyRegistered ? "" : DescribeError(cfg.SaveHotkey, saveError);
-        OverlayHotkeyError = OverlayHotkeyRegistered ? "" : DescribeError(cfg.OverlayHotkey, overlayError);
+
+        if (duplicate)
+        {
+            OverlayHotkeyRegistered = false;
+            OverlayHotkeyError = $"{cfg.OverlayHotkey.Display} conflicts with Save hotkey. Choose a different shortcut.";
+        }
+        else
+        {
+            OverlayHotkeyRegistered = TryRegister(h, IdOverlay, cfg.OverlayHotkey, out int overlayError);
+            OverlayHotkeyError = OverlayHotkeyRegistered ? "" : DescribeError(cfg.OverlayHotkey, overlayError);
+        }
 
         LastStatus = BuildStatus(cfg);
+    }
+
+    public static string? GetConflict(Config cfg)
+    {
+        if (cfg.SaveHotkey.Mods == cfg.OverlayHotkey.Mods && cfg.SaveHotkey.Vk == cfg.OverlayHotkey.Vk)
+            return $"Save and Overlay hotkeys both use {cfg.SaveHotkey.Display}.";
+        return null;
     }
 
     private static bool TryRegister(IntPtr hWnd, int id, Hotkey hotkey, out int error)
@@ -100,8 +118,8 @@ public sealed class HotkeyService : IDisposable
     {
         string reason = error switch
         {
-            ERROR_HOTKEY_ALREADY_REGISTERED => "wird bereits von einer anderen Anwendung verwendet",
-            ERROR_INVALID_PARAMETER => "ist ungültig",
+            ERROR_HOTKEY_ALREADY_REGISTERED => "is already used by another application",
+            ERROR_INVALID_PARAMETER => "is invalid",
             _ => $"could not be registered (Windows error {error})",
         };
         return $"{hotkey.Display} {reason}. Choose a different shortcut in Settings.";

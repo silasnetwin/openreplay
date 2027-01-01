@@ -12,6 +12,8 @@ public sealed record ClipThumbInfo(string PosterPath, string SpritePath, double 
 public static class ThumbnailService
 {
     public static string ThumbDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenReplay", "thumbs");
+    private static readonly SemaphoreSlim FfmpegGate = new(2, 2); // bound ffmpeg work
+    private static readonly TimeSpan FfmpegTimeout = TimeSpan.FromSeconds(15);
 
     public static ClipThumbInfo GetPaths(string videoPath) => GetPaths(videoPath, MakeKey(videoPath));
 
@@ -23,30 +25,27 @@ public static class ThumbnailService
         return new ClipThumbInfo(poster, sprite, ReadCachedDuration(poster));
     }
 
-    public static async Task<ClipThumbInfo> EnsureThumbnailsAsync(string videoPath)
+    /// <summary>Ensures poster + duration (cheap path for list). Sprite is generated lazily.</summary>
+    public static async Task<ClipThumbInfo> EnsurePosterAsync(string videoPath, CancellationToken ct = default)
     {
         string key = MakeKey(videoPath);
         var info = GetPaths(videoPath, key);
         Directory.CreateDirectory(ThumbDir);
-        CleanStaleCache(videoPath, key);
 
-        if (File.Exists(info.PosterPath) && File.Exists(info.SpritePath))
+        if (File.Exists(info.PosterPath))
         {
-            // Reuse the cached duration instead of spawning ffmpeg for every card refresh.
             if (info.DurationSeconds > 0.1) return info;
-            double probed = await ProbeDurationAsync(videoPath);
-            if (probed > 0.1) WriteCachedDuration(info.PosterPath, probed);
-            return info with { DurationSeconds = probed };
+            double cachedProbe = await ProbeDurationAsync(videoPath, ct).ConfigureAwait(false);
+            if (cachedProbe > 0.1) WriteCachedDuration(info.PosterPath, cachedProbe);
+            return info with { DurationSeconds = cachedProbe > 0.1 ? cachedProbe : info.DurationSeconds };
         }
 
+        CleanStaleCache(videoPath, key);
         double duration = info.DurationSeconds;
-        if (duration <= 0.1) duration = await ProbeDurationAsync(videoPath);
-        // Only persist a real probed duration; the 30s fallback below is just for
-        // sprite timing and must not stick in the cache for this file version.
+        if (duration <= 0.1) duration = await ProbeDurationAsync(videoPath, ct).ConfigureAwait(false);
         if (duration > 0.1) WriteCachedDuration(info.PosterPath, duration);
-        if (duration <= 0.1) duration = 30; // fallback
-
-        double posterAt = Math.Clamp(duration * 0.15, 0.5, Math.Max(0.5, duration - 0.2));
+        double posterDuration = duration > 0.1 ? duration : 30;
+        double posterAt = Math.Clamp(posterDuration * 0.15, 0.5, Math.Max(0.5, posterDuration - 0.2));
 
         if (!File.Exists(info.PosterPath))
         {
@@ -58,29 +57,43 @@ public static class ThumbnailService
                 "-vf", "scale=480:-1",
                 "-q:v", "3",
                 info.PosterPath
-            });
-        }
-
-        if (!File.Exists(info.SpritePath))
-        {
-            // 10 frames evenly distributed across the whole clip.
-            string fps = (10.0 / Math.Max(1, duration)).ToString("0.#####", CultureInfo.InvariantCulture);
-            string vf = $"fps={fps},scale=320:-1,tile=10x1";
-            await RunFfmpegAsync(new[]
-            {
-                "-y",
-                "-i", videoPath,
-                "-vf", vf,
-                "-frames:v", "1",
-                "-q:v", "4",
-                info.SpritePath
-            });
+            }, ct).ConfigureAwait(false);
         }
 
         return info with { DurationSeconds = duration };
     }
 
-    public static async Task<double> ProbeDurationAsync(string videoPath)
+    /// <summary>Ensures the hover sprite strip (lazy, on hover).</summary>
+    public static async Task<ClipThumbInfo> EnsureSpriteAsync(string videoPath, CancellationToken ct = default)
+    {
+        var info = GetPaths(videoPath);
+        if (File.Exists(info.SpritePath)) return info;
+
+        double duration = info.DurationSeconds;
+        if (duration <= 0.1) duration = await ProbeDurationAsync(videoPath, ct).ConfigureAwait(false);
+        if (duration <= 0.1) duration = 30;
+        string fps = (10.0 / Math.Max(1, duration)).ToString("0.#####", CultureInfo.InvariantCulture);
+        string vf = $"fps={fps},scale=320:-1,tile=10x1";
+        await RunFfmpegAsync(new[]
+        {
+            "-y",
+            "-i", videoPath,
+            "-vf", vf,
+            "-frames:v", "1",
+            "-q:v", "4",
+            info.SpritePath
+        }, ct).ConfigureAwait(false);
+        return info with { DurationSeconds = duration };
+    }
+
+    public static async Task<ClipThumbInfo> EnsureThumbnailsAsync(string videoPath)
+    {
+        var info = await EnsurePosterAsync(videoPath).ConfigureAwait(false);
+        info = await EnsureSpriteAsync(videoPath).ConfigureAwait(false);
+        return info;
+    }
+
+    public static async Task<double> ProbeDurationAsync(string videoPath, CancellationToken ct = default)
     {
         try
         {
@@ -92,10 +105,7 @@ public static class ThumbnailService
                 RedirectStandardOutput = true,
             };
             foreach (var a in new[] { "-hide_banner", "-i", videoPath }) psi.ArgumentList.Add(a);
-            using var p = Process.Start(psi);
-            if (p == null) return 0;
-            string err = await p.StandardError.ReadToEndAsync();
-            await p.WaitForExitAsync();
+            string err = await RunProcessCaptureAsync(psi, FfmpegTimeout, ct).ConfigureAwait(false);
             var m = Regex.Match(err, @"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)");
             if (!m.Success) return 0;
             int hh = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
@@ -106,7 +116,7 @@ public static class ThumbnailService
         catch { return 0; }
     }
 
-    private static async Task RunFfmpegAsync(IEnumerable<string> args)
+    private static async Task RunFfmpegAsync(IEnumerable<string> args, CancellationToken ct = default)
     {
         try
         {
@@ -118,12 +128,39 @@ public static class ThumbnailService
                 RedirectStandardOutput = true,
             };
             foreach (var a in args) psi.ArgumentList.Add(a);
-            using var p = Process.Start(psi);
-            if (p == null) return;
-            await p.StandardError.ReadToEndAsync();
-            await p.WaitForExitAsync();
+            await RunProcessCaptureAsync(psi, FfmpegTimeout, ct).ConfigureAwait(false);
         }
         catch { }
+    }
+
+    private static async Task<string> RunProcessCaptureAsync(ProcessStartInfo psi, TimeSpan timeout, CancellationToken ct)
+    {
+        await FfmpegGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var p = Process.Start(psi);
+            if (p == null) return "";
+            Task<string> stderr = p.StandardError.ReadToEndAsync(ct);
+            Task<string> stdout = p.StandardOutput.ReadToEndAsync(ct);
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(timeout);
+            try
+            {
+                await p.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch { }
+                throw;
+            }
+            string err = await stderr.ConfigureAwait(false);
+            await stdout.ConfigureAwait(false); // drain
+            return err;
+        }
+        finally
+        {
+            FfmpegGate.Release();
+        }
     }
 
     // Cache key = hash of the path + hash of (size, mtime). Replacing a clip at the

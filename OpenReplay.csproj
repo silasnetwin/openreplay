@@ -12,11 +12,15 @@
     <Platforms>x64</Platforms>
     <!-- Only Version: Assembly/File/Informational versions derive from it,
          so publish.ps1 -Version X stamps the whole build consistently. -->
-    <Version>1.6.1</Version>
+    <Version>1.7.0</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="NAudio" Version="2.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PureLogicTests" />
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="tests\**\*.cs" />

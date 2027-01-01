@@ -18,6 +18,7 @@ public partial class ClipEditorWindow : Window
     private readonly string _outputFolder;
     private readonly DispatcherTimer _timer;
     private bool _isPlaying;
+    private CancellationTokenSource? _exportCts;
     private double _durationSec = 1;
     private double _startSec;
     private double _endSec;
@@ -90,6 +91,7 @@ public partial class ClipEditorWindow : Window
 
         TrimCopyBtn.Click += async (_, _) => await DoTrimCopyAsync(replaceOriginal: false);
         ReplaceBtn.Click += async (_, _) => await DoTrimCopyAsync(replaceOriginal: true);
+        CancelExportBtn.Click += (_, _) => { try { _exportCts?.Cancel(); } catch { } };
         Discord10Btn.Click += async (_, _) => await DoDiscordExportAsync(10);
         Discord25Btn.Click += async (_, _) => await DoDiscordExportAsync(25);
 
@@ -128,15 +130,47 @@ public partial class ClipEditorWindow : Window
 
     private void ClipEditorWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == Key.Space && !IsTextBoxFocused())
+        if (IsTextBoxFocused()) return;
+
+        if (e.Key == Key.Escape && _exportCts != null)
+        {
+            try { _exportCts.Cancel(); } catch { }
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Space || e.Key == Key.K)
         {
             TogglePlayPause();
             e.Handled = true;
             return;
         }
 
+        if (e.Key == Key.I)
+        {
+            _startSec = Clamp(Player.Position.TotalSeconds, 0, _endSec - 0.05);
+            SyncTrimUi();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.O)
+        {
+            _endSec = Clamp(Player.Position.TotalSeconds, _startSec + 0.05, _durationSec);
+            SyncTrimUi();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.J || e.Key == Key.L)
+        {
+            double dir = e.Key == Key.L ? 1 : -1;
+            double step = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? 0.1 : 1.0 / 30.0;
+            SeekTo(Player.Position.TotalSeconds + dir * step);
+            e.Handled = true;
+            return;
+        }
+
         if ((e.Key == Key.Left || e.Key == Key.Right) &&
-            !IsTextBoxFocused() && !VolumeSlider.IsKeyboardFocusWithin &&
+            !VolumeSlider.IsKeyboardFocusWithin &&
             !StartThumb.IsKeyboardFocusWithin && !EndThumb.IsKeyboardFocusWithin)
         {
             double step = (Keyboard.Modifiers & ModifierKeys.Control) != 0 ? 10
@@ -353,7 +387,15 @@ public partial class ClipEditorWindow : Window
     {
         ApplyTextBoxes();
         if (replaceOriginal && !ConfirmReplaceOriginal()) return;
-        SetBusy(true, "Trimme Clip (ohne Neukodieren)...");
+        bool precise = PreciseTrimCheck.IsChecked == true;
+        _exportCts?.Dispose();
+        _exportCts = new CancellationTokenSource();
+        var ct = _exportCts.Token;
+        var progress = new Progress<double>(p =>
+        {
+            Dispatcher.Invoke(() => StatusText.Text = $"Exporting... {p * 100:0}% {(precise ? "(precise)" : "(fast copy)")}");
+        });
+        SetBusy(true, precise ? "Trimming clip (precise re-encode)..." : "Trimming clip (fast copy)...");
 
         try
         {
@@ -362,6 +404,10 @@ public partial class ClipEditorWindow : Window
             string baseName = Path.GetFileNameWithoutExtension(_inputPath);
             double startSec = _startSec;
             double endSec = _endSec;
+            Task<string?> RunTrim(string outPath) => precise
+                ? ClipExportService.TrimPreciseAsync(_inputPath, startSec, endSec, outPath, progress, ct)
+                : ClipExportService.TrimCopyAsync(_inputPath, startSec, endSec, outPath, progress, ct);
+
             if (replaceOriginal)
             {
                 // Replace in place, next to the original clip (which may live in an older
@@ -369,11 +415,11 @@ public partial class ClipEditorWindow : Window
                 string inputDir = Path.GetDirectoryName(_inputPath) ?? dir;
                 Directory.CreateDirectory(inputDir);
                 string tempOut = Path.Combine(inputDir, baseName + ".trim.tmp.mp4");
-                var outPath = await Task.Run(() => ClipExportService.TrimCopyAsync(_inputPath, startSec, endSec, tempOut));
+                var outPath = await Task.Run(() => RunTrim(tempOut), ct);
                 if (outPath == null)
                 {
                     try { if (File.Exists(tempOut)) File.Delete(tempOut); } catch { }
-                    StatusText.Text = "Trim failed.";
+                    StatusText.Text = ct.IsCancellationRequested ? "Export cancelled." : "Trim failed.";
                     return;
                 }
 
@@ -401,22 +447,32 @@ public partial class ClipEditorWindow : Window
                 // refresh thumbs for original path
                 await Task.Run(() => ThumbnailService.EnsureThumbnailsAsync(_inputPath));
                 ClipSaved?.Invoke(_inputPath);
-                StatusText.Text = "Original ersetzt.";
-                ShowToastSafe("Clip getrimmt", "Original wurde ersetzt.", false, true);
+                StatusText.Text = "Original replaced.";
+                ShowToastSafe("Clip trimmed", "Original was replaced.", false, true);
                 Close();
             }
             else
             {
                 string outName = $"{baseName}_trim_{DateTime.Now:HHmmss}.mp4";
                 string outPath = Path.Combine(dir, outName);
-                var result = await Task.Run(() => ClipExportService.TrimCopyAsync(_inputPath, startSec, endSec, outPath));
-                if (result == null) { StatusText.Text = "Trim failed."; return; }
+                for (int i = 1; File.Exists(outPath); i++) outPath = Path.Combine(dir, $"{baseName}_trim_{DateTime.Now:HHmmss}_{i}.mp4");
+                var result = await Task.Run(() => RunTrim(outPath), ct);
+                if (result == null)
+                {
+                    try { if (File.Exists(outPath)) File.Delete(outPath); } catch { }
+                    StatusText.Text = ct.IsCancellationRequested ? "Export cancelled." : "Trim failed.";
+                    return;
+                }
                 try { var meta = ClipMetadata.TryReadForVideo(_inputPath) ?? new ClipMetadata { Game = GameDetector.ResolveGameForClip(_inputPath), CreatedAt = DateTime.Now }; ClipMetadata.WriteForVideo(result, meta); } catch { }
                 await Task.Run(() => ThumbnailService.EnsureThumbnailsAsync(result));
                 ClipSaved?.Invoke(result);
                 StatusText.Text = $"Saved: {Path.GetFileName(result)}";
-                ShowToastSafe("Clip saved", $"{Fmt(_endSec - _startSec)} · trimmed", false, true);
+                ShowToastSafe("Clip saved", $"{Fmt(_endSec - _startSec)} - trimmed", false, true);
             }
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = "Export cancelled.";
         }
         catch (Exception ex)
         {
@@ -641,6 +697,8 @@ public partial class ClipEditorWindow : Window
         SetStartBtn.IsEnabled = !busy;
         SetEndBtn.IsEnabled = !busy;
         ResetRangeBtn.IsEnabled = !busy;
+        PreciseTrimCheck.IsEnabled = !busy;
+        CancelExportBtn.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         if (status != null) StatusText.Text = status;
         System.Windows.Input.Mouse.OverrideCursor = busy ? System.Windows.Input.Cursors.Wait : null;
     }

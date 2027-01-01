@@ -18,7 +18,7 @@ public partial class App : System.Windows.Application
     private ToastWindow? _toast;
     private Forms.NotifyIcon? _tray;
     private Forms.ToolStripMenuItem? _pauseItem;
-    private bool _paused, _saving, _exiting;
+    private bool _paused, _exiting;
     private readonly SemaphoreSlim _restartGate = new(1, 1);
     private bool _startupToastShown;
     private string _lastStatus = "";
@@ -137,6 +137,8 @@ public partial class App : System.Windows.Application
         NotifyHotkeyStatus();
 
         SetupTray();
+        _ = Task.Run(() => RunStorageMaintenance());
+        ApplyStartupWithWindows(_cfg.StartWithWindows);
         _recorder = new Recorder();
         _recorder.StatusChanged += s =>
         {
@@ -144,8 +146,12 @@ public partial class App : System.Windows.Application
             _lastStatus = s;
             Dispatcher.Invoke(() => { _main.SetStatus(s); _overlay.SetStatus(s); if (_tray != null) _tray.Text = $"OpenReplay - {s}"; });
         };
-        _ = RestartRecorder();
-        _main.Show(); // flagship window on launch; closing hides to tray
+        if (_cfg.AutoStartRecording)
+            _ = RestartRecorder();
+        else
+            _main.SetStatus("Recording paused");
+        if (!_cfg.StartMinimized)
+            _main.Show(); // flagship window on launch; closing hides to tray
         _overlay.FadeIn(); // show overlay so settings are immediately accessible
         _ = CheckForUpdatesOnStartupAsync();
     }
@@ -290,6 +296,7 @@ public partial class App : System.Windows.Application
 
     private async Task ApplySettings(bool restart)
     {
+        ApplyStartupWithWindows(_cfg.StartWithWindows);
         _cfg.Save();
         _main?.SyncFromConfig();
         _overlay?.SyncFromConfig(_cfg);
@@ -303,6 +310,7 @@ public partial class App : System.Windows.Application
         if (_hotkeys == null) return;
         _main?.SetHotkeyStatus(_hotkeys.LastStatus);
 
+        try { Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged; } catch { }
         if (!_hotkeys.SaveHotkeyRegistered)
             _toast?.ShowError("Save hotkey unavailable", _hotkeys.SaveHotkeyError, _cfg, force: true, durationMs: 8000);
         else if (!_hotkeys.OverlayHotkeyRegistered)
@@ -442,24 +450,27 @@ public partial class App : System.Windows.Application
         catch { }
     }
 
+    private int _saveRequestsInFlight;
+
     private async Task SaveClipFlow(bool forceToast = false)
     {
-        if (_saving)
-        {
-            Dispatcher.Invoke(() => _toast?.ShowWarning("Clip wird bereits gespeichert", "Warte kurz, bis der laufende Speichervorgang abgeschlossen ist.", _cfg, force: false, durationMs: 1800));
-            return;
-        }
         var recorder = _recorder;
         if (recorder == null || _paused || !recorder.IsRunning)
         {
             Dispatcher.Invoke(() => ShowBufferNotActiveToast(forceToast));
             return;
         }
-        _saving = true;
+
+        // Support multiple/overlapping save requests without blocking recording or UI.
+        // Recorder serializes actual concat work; no-overlap cutoff prevents duplicate clips.
+        int inFlight = System.Threading.Interlocked.Increment(ref _saveRequestsInFlight);
         try
         {
+            if (inFlight > 1)
+                Dispatcher.Invoke(() => _toast?.ShowToast("Saving clip...", "Queued after the current save.", _cfg, force: false, success: true));
+
             var meta = GameDetector.CreateMetadataForCurrentForeground();
-            var path = await recorder.SaveClipAsync(_cfg);
+            var path = await recorder.SaveClipAsync(_cfg).ConfigureAwait(false);
             if (path != null)
             {
                 try { ClipMetadata.WriteForVideo(path, meta); } catch { }
@@ -469,8 +480,8 @@ public partial class App : System.Windows.Application
                 if (path != null)
                 {
                     string res = _cfg.Resolution == "Native" ? "Native" : _cfg.Resolution.Replace("x", "x");
-                    string gameLabel = string.IsNullOrWhiteSpace(meta.Game) ? "" : $" · {meta.Game}";
-                    _toast?.ShowToast("Clip gespeichert", $"{_cfg.BufferSeconds}s · {res} {_cfg.Fps} FPS{gameLabel}", _cfg, force: forceToast, success: true);
+                    string gameLabel = string.IsNullOrWhiteSpace(meta.Game) ? "" : $" � {meta.Game}";
+                    _toast?.ShowToast("Clip gespeichert", $"{_cfg.BufferSeconds}s � {res} {_cfg.Fps} FPS{gameLabel}", _cfg, force: forceToast, success: true);
                     if (_cfg.Sound) { try { SystemSounds.Asterisk.Play(); } catch { } }
                     _ = Task.Run(async () =>
                     {
@@ -484,8 +495,13 @@ public partial class App : System.Windows.Application
                     string reason = string.IsNullOrWhiteSpace(recorder.LastSaveError)
                         ? "Der Buffer ist noch nicht bereit. Warte kurz und versuche es erneut."
                         : TrimToastReason(recorder.LastSaveError);
-                    _toast?.ShowError("Clip konnte nicht gespeichert werden", reason, _cfg, force: true, durationMs: 7000);
-                    if (_cfg.Sound) { try { SystemSounds.Hand.Play(); } catch { } }
+                    // "No new footage" is an expected outcome for rapid overlapping requests.
+                    bool noNewFootage = reason.Contains("No new footage", StringComparison.OrdinalIgnoreCase);
+                    if (noNewFootage)
+                        _toast?.ShowWarning("No new clip", reason, _cfg, force: forceToast, durationMs: 2200);
+                    else
+                        _toast?.ShowError("Clip konnte nicht gespeichert werden", reason, _cfg, force: true, durationMs: 7000);
+                    if (_cfg.Sound && !noNewFootage) { try { SystemSounds.Hand.Play(); } catch { } }
                 }
             });
         }
@@ -498,7 +514,10 @@ public partial class App : System.Windows.Application
                 if (_cfg.Sound) { try { SystemSounds.Hand.Play(); } catch { } }
             });
         }
-        finally { _saving = false; }
+        finally
+        {
+            System.Threading.Interlocked.Decrement(ref _saveRequestsInFlight);
+        }
     }
 
     private void ToggleOverlay()
@@ -580,8 +599,79 @@ public partial class App : System.Windows.Application
         Shutdown();
     }
 
+    private static void ApplyStartupWithWindows(bool enabled)
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true)
+                         ?? Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+            if (key == null) return;
+            const string name = "OpenReplay";
+            if (enabled)
+            {
+                string exe = Environment.ProcessPath ?? System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName ?? "";
+                if (!string.IsNullOrWhiteSpace(exe))
+                    key.SetValue(name, "\"" + exe + "\"");
+            }
+            else
+            {
+                try { key.DeleteValue(name, false); } catch { }
+            }
+        }
+        catch { /* optional */ }
+    }
+
+    private void RunStorageMaintenance()
+    {
+        try
+        {
+            // Recover/cleanup incomplete temp files (safe: only .tmp/concat temp patterns).
+            ClipLibraryService.CleanupIncompleteFiles(_cfg.OutputFolder, minAge: TimeSpan.FromMinutes(2));
+            ClipLibraryService.CleanupIncompleteFiles(Path.Combine(Path.GetTempPath(), "OpenReplay", "segments"), minAge: TimeSpan.FromMinutes(2));
+
+            var stats = ClipLibraryService.GetStorageStats(_cfg.OutputFolder);
+            if (_cfg.LowDiskSpaceWarningEnabled && stats.FreeBytes >= 0)
+            {
+                long minFree = Math.Max(256L, (long)_cfg.MinFreeDiskMb) * 1024L * 1024L;
+                if (stats.FreeBytes < minFree)
+                {
+                    Dispatcher.Invoke(() => _toast?.ShowWarning("Low disk space",
+                        $"Free: {stats.FreeBytes / 1024.0 / 1024.0 / 1024.0:0.#} GB. Recording/saving may fail.", _cfg, force: false, durationMs: 5000));
+                }
+            }
+
+            // Optional retention: ONLY when explicitly enabled and configured by user.
+            if (_cfg.RetentionEnabled)
+            {
+                new ClipLibraryService().ApplyRetention(_cfg.OutputFolder, _cfg);
+            }
+        }
+        catch (Exception ex) { Log(ex); }
+    }
+
+    private async void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        try
+        {
+            if (e.Mode == Microsoft.Win32.PowerModes.Resume)
+            {
+                // resume: restart capture after devices wake up
+                await Task.Delay(1500);
+                if (_exiting || _paused) return;
+                await RestartRecorder();
+                Dispatcher.Invoke(() => _toast?.ShowWarning("Capture resumed", "Recording was restarted after sleep/resume.", _cfg, force: false, durationMs: 2500));
+            }
+            else if (e.Mode == Microsoft.Win32.PowerModes.Suspend)
+            {
+                // suspend: nothing to do (ffmpeg may stop; watchdog/restart handles)
+            }
+        }
+        catch (Exception ex) { Log(ex); }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        try { Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged; } catch { }
         try { _recorder?.Dispose(); } catch { }
         try { _hotkeys?.Dispose(); } catch { }
         try { _tray?.Dispose(); } catch { }
@@ -596,7 +686,19 @@ public partial class App : System.Windows.Application
         try
         {
             Directory.CreateDirectory(Config.Dir);
-            File.AppendAllText(Path.Combine(Config.Dir, "error.log"), $"{DateTime.Now:O} {ex}\n");
+            string path = Path.Combine(Config.Dir, "error.log");
+            var fi = new FileInfo(path);
+            if (fi.Exists && fi.Length > 1024 * 1024)
+            {
+                try
+                {
+                    string tail = File.ReadAllText(path);
+                    if (tail.Length > 256 * 1024) tail = tail[^256000..];
+                    File.WriteAllText(path, tail);
+                }
+                catch { }
+            }
+            File.AppendAllText(path, $"{DateTime.Now:O} {ex}\n");
         }
         catch { }
     }

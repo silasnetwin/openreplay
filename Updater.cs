@@ -149,17 +149,20 @@ public static class Updater
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(info.Sha256Digest))
+                string actual = Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(info.Sha256Digest))
         {
-            string actual = Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
-            if (!string.Equals(actual, info.Sha256Digest, StringComparison.OrdinalIgnoreCase))
-            {
-                try { File.Delete(zipPath); } catch { }
-                Log($"digest mismatch for {zipPath}: expected {info.Sha256Digest}, got {actual}");
-                throw new InvalidDataException("Update-Paket stimmt nicht mit der veröffentlichten SHA-256-Prüfsumme überein.");
-            }
-            Log("sha256 verified");
+            try { File.Delete(zipPath); } catch { }
+            Log($"missing sha256 digest for {zipPath}");
+            throw new InvalidDataException("Update blocked: missing SHA-256 digest for the release asset.");
         }
+        if (!string.Equals(actual, info.Sha256Digest, StringComparison.OrdinalIgnoreCase))
+        {
+            try { File.Delete(zipPath); } catch { }
+            Log($"digest mismatch for {zipPath}: expected {info.Sha256Digest}, got {actual}");
+            throw new InvalidDataException("Update blocked: SHA-256 checksum mismatch.");
+        }
+        Log("sha256 verified");
 
         Log($"downloaded {zipPath} ({new FileInfo(zipPath).Length} bytes)");
         return zipPath;
@@ -200,6 +203,7 @@ public static class Updater
 
         Directory.CreateDirectory(UpdateDir);
         string scriptPath = Path.Combine(UpdateDir, "apply-update.ps1");
+        string backupDir = Path.Combine(UpdateDir, "backup-" + DateTime.Now.ToString("yyyyMMddHHmmss"));
 
         string lines = string.Join("\n", new[]
         {
@@ -210,11 +214,13 @@ public static class Updater
             $"$dst = '{installDir.Replace("'", "''")}'",
             $"$exe = '{exePath.Replace("'", "''")}'",
             $"$log = '{LogPath.Replace("'", "''")}'",
+            $"$backup = '{backupDir.Replace("'", "''")}'",
             "try { Get-Process ffmpeg -ErrorAction Stop | Where-Object { $_.Path -and $_.Path.StartsWith($dst) } | Stop-Process -Force } catch {}",
             "Start-Sleep -Milliseconds 600",
-            "try { Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force -ErrorAction Stop; Add-Content $log 'apply copy ok' } catch { Add-Content $log ('apply copy failed: ' + $_.Exception.Message) }",
+            "try { New-Item -ItemType Directory -Force $backup | Out-Null; Get-ChildItem -Path $dst -File -ErrorAction SilentlyContinue | Copy-Item -Destination $backup -Force -ErrorAction SilentlyContinue; Add-Content $log ('backup ok: ' + $backup) } catch { Add-Content $log ('backup failed: ' + $_.Exception.Message) }",
+            "try { Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force -ErrorAction Stop; Add-Content $log 'apply copy ok' } catch { Add-Content $log ('apply copy failed: ' + $_.Exception.Message); try { if (Test-Path $backup) { Copy-Item -Path (Join-Path $backup '*') -Destination $dst -Recurse -Force -ErrorAction SilentlyContinue; Add-Content $log 'rollback copy attempted' } } catch {}; try { Start-Process -FilePath $exe -ErrorAction Stop } catch {}; exit 1 }",
             "try { Remove-Item $src -Recurse -Force -ErrorAction Stop } catch {}",
-            "try { Start-Process -FilePath $exe -ErrorAction Stop } catch { Add-Content $log ('relaunch failed: ' + $_.Exception.Message) }",
+            "try { Start-Process -FilePath $exe -ErrorAction Stop } catch { Add-Content $log ('relaunch failed: ' + $_.Exception.Message); try { if (Test-Path $backup) { Copy-Item -Path (Join-Path $backup '*') -Destination $dst -Recurse -Force -ErrorAction SilentlyContinue; Add-Content $log 'rollback after relaunch failure attempted' } } catch {} }",
         });
         File.WriteAllText(scriptPath, lines);
 

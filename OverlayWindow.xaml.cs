@@ -456,10 +456,17 @@ public partial class OverlayWindow : Window
     private void UpdateHudBadge()
     {
         // Keep the short status line in sync when not in an error/paused state.
-        if (string.IsNullOrWhiteSpace(_lastStatus) || _lastStatus.Contains("BUFFERING", StringComparison.OrdinalIgnoreCase) || _lastStatus.StartsWith("●") || _lastStatus.StartsWith("?"))
+        if (string.IsNullOrWhiteSpace(_lastStatus) || _lastStatus.Contains("BUFFERING", StringComparison.OrdinalIgnoreCase) || _lastStatus.StartsWith("?") || _lastStatus.StartsWith("?"))
         {
-            string res = _cfg.Resolution == "Native" ? "Native" : _cfg.Resolution.Replace("x", "×");
-            HudStatus.Text = $"Buffer aktiv · {res} · {_cfg.Fps} FPS · {_cfg.BufferSeconds}s";
+            string res = _cfg.Resolution == "Native" ? "Native" : _cfg.Resolution.Replace("x", "x");
+            string enc = "";
+            if (!string.IsNullOrWhiteSpace(_lastStatus))
+            {
+                // Status format includes "... · <fps> FPS · <encoder> · ..."
+                var parts = _lastStatus.Split('·', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length >= 3) enc = " · " + parts[2];
+            }
+            HudStatus.Text = $"Buffer active · {res} · {_cfg.Fps} FPS · {_cfg.BufferSeconds}s{enc}";
             HudStatus.ToolTip = _lastStatus;
         }
     }
@@ -498,7 +505,7 @@ public partial class OverlayWindow : Window
         {
             StatusDot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA1, 0xA1, 0xAA));
             HudStatus.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x9C, 0xA3, 0xAF));
-            HudStatus.Text = "Gestoppt";
+            HudStatus.Text = "Stopped";
             HudStatus.ToolTip = s;
             RetryBtn.Visibility = Visibility.Visible;
         }

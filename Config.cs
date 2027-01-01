@@ -84,7 +84,7 @@ public sealed class Hotkey
 /// </summary>
 public sealed class Config
 {
-    public int SettingsVersion { get; set; } = 5;
+    public int SettingsVersion { get; set; } = 8;
 
     // Capture defaults: 1080p60 20Mbps
     public int BufferSeconds { get; set; } = 30;
@@ -112,15 +112,72 @@ public sealed class Config
     public double OverlayY { get; set; }
 
     public string Encoder { get; set; } = "Auto"; // Auto | h264_nvenc | h264_amf | h264_qsv | libx264
+    public string QualityPreset { get; set; } = "Balanced"; // LowOverhead | Balanced | HighQuality | MaxQuality | Custom
     public double GlassIntensity { get; set; } = 0.35; // 0.0 = solid/off, 1.0 = max liquid glass
     public string OutputFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "OpenReplay");
+    // Storage management (safe defaults; no auto-deletion of completed clips unless enabled)
+    public int MinFreeDiskMb { get; set; } = 2048;
+    public bool RetentionEnabled { get; set; } = false;
+    public int RetentionMaxAgeDays { get; set; } = 0; // 0 = disabled
+    public int RetentionMaxClips { get; set; } = 0; // 0 = disabled
+    public int RetentionMaxTotalMb { get; set; } = 0; // 0 = disabled
+    public bool LowDiskSpaceWarningEnabled { get; set; } = true;
+    public bool StartWithWindows { get; set; } = false;
+    public bool StartMinimized { get; set; } = false;
+    public bool AutoStartRecording { get; set; } = true;
     public Hotkey SaveHotkey { get; set; } = new() { Mods = 1, Vk = 0x30 };        // Alt+0
     public Hotkey OverlayHotkey { get; set; } = new() { Mods = 1 | 2, Vk = 0x4F }; // Ctrl+Alt+O
 
     public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenReplay");
+
+    public static string NormalizeEncoder(string? value) => (value ?? "").Trim() switch
+    {
+        "h264_nvenc" => "h264_nvenc",
+        "h264_amf" => "h264_amf",
+        "h264_qsv" => "h264_qsv",
+        "libx264" => "libx264",
+        _ => "Auto"
+    };
+
+    public static string NormalizeQualityPreset(string? value) => (value ?? "").Trim() switch
+    {
+        "LowOverhead" => "LowOverhead",
+        "HighQuality" => "HighQuality",
+        "MaxQuality" => "MaxQuality",
+        "Custom" => "Custom",
+        _ => "Balanced"
+    };
     public static string FilePath => Path.Combine(Dir, "config.json");
 
     private static readonly JsonSerializerOptions Opt = new() { WriteIndented = true };
+
+    public void Normalize()
+    {
+        SaveHotkey ??= new Hotkey { Mods = 1, Vk = 0x30 };
+        OverlayHotkey ??= new Hotkey { Mods = 1 | 2, Vk = 0x4F };
+        AudioDeviceId ??= "";
+        CaptureWindowTitle ??= "";
+        Encoder = NormalizeEncoder(Encoder);
+        QualityPreset = NormalizeQualityPreset(QualityPreset);
+        if (string.IsNullOrWhiteSpace(OutputFolder))
+            OutputFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "OpenReplay");
+        if (string.IsNullOrWhiteSpace(ToastPosition)) ToastPosition = "TopRight";
+        BufferSeconds = Math.Clamp(BufferSeconds <= 0 ? 30 : BufferSeconds, 5, 600);
+        Fps = Math.Clamp(Fps <= 0 ? 60 : Fps, 10, 240);
+        BitrateMbps = Math.Clamp(BitrateMbps <= 0 ? 20 : BitrateMbps, 2, 200);
+        SysGain = Math.Clamp(double.IsFinite(SysGain) ? SysGain : 1.0, 0.0, 3.0);
+        MicGain = Math.Clamp(double.IsFinite(MicGain) ? MicGain : 1.0, 0.0, 3.0);
+        HudOpacity = Math.Clamp(double.IsFinite(HudOpacity) ? HudOpacity : 0.94, 0.2, 1.0);
+        GlassIntensity = Math.Clamp(double.IsFinite(GlassIntensity) ? GlassIntensity : 0.35, 0.0, 1.0);
+        CaptureMonitor = Math.Max(0, CaptureMonitor);
+        MicDevice = Math.Max(0, MicDevice);
+        MinFreeDiskMb = Math.Clamp(MinFreeDiskMb <= 0 ? 2048 : MinFreeDiskMb, 256, 1024 * 1024);
+        RetentionMaxAgeDays = Math.Max(0, RetentionMaxAgeDays);
+        RetentionMaxClips = Math.Max(0, RetentionMaxClips);
+        RetentionMaxTotalMb = Math.Max(0, RetentionMaxTotalMb);
+        if (SaveHotkey.Vk == 0) SaveHotkey = new Hotkey { Mods = 1, Vk = 0x30 };
+        if (OverlayHotkey.Vk == 0) OverlayHotkey = new Hotkey { Mods = 1 | 2, Vk = 0x4F };
+    }
 
     public static Config Load()
     {
@@ -167,6 +224,26 @@ public sealed class Config
                     c.SettingsVersion = 5;
                     changed = true;
                 }
+                if (c.SettingsVersion < 6)
+                {
+                    c.QualityPreset = string.IsNullOrWhiteSpace(c.QualityPreset) ? "Balanced" : c.QualityPreset;
+                    c.SettingsVersion = 6;
+                    changed = true;
+                }
+                if (c.SettingsVersion < 7)
+                {
+                    if (c.MinFreeDiskMb <= 0) c.MinFreeDiskMb = 2048;
+                    // Retention is opt-in; never enable automatically.
+                    c.SettingsVersion = 7;
+                    changed = true;
+                }
+                if (c.SettingsVersion < 8)
+                {
+                    c.AutoStartRecording = true;
+                    c.SettingsVersion = 8;
+                    changed = true;
+                }
+                c.Normalize();
                 if (changed) c.Save();
                 return c;
             }
@@ -192,17 +269,35 @@ public sealed class Config
         return new Config();
     }
 
-    public void Save()
+    public bool SaveSafe(out string? error)
     {
+        error = null;
         try
         {
+            Normalize();
             Directory.CreateDirectory(Dir);
             // Write to a temp file first so a crash mid-write cannot leave a truncated config.json.
             string tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(this, Opt));
             File.Move(tmp, FilePath, overwrite: true);
+            return true;
         }
-        catch { }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                File.AppendAllText(Path.Combine(Dir, "config-error.log"), $"{DateTime.Now:O} Save failed: {ex}{Environment.NewLine}");
+            }
+            catch { }
+            return false;
+        }
+    }
+
+    public void Save()
+    {
+        SaveSafe(out _);
     }
 
     public Config Clone()

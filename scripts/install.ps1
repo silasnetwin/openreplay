@@ -9,6 +9,7 @@
 param(
     [string]$FromZip = "",
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\OpenReplay'),
+    [string]$Sha256 = "",
     [switch]$NoLaunch
 )
 
@@ -20,6 +21,12 @@ $srcDir = $null
 $tempDir = $null
 if (-not [string]::IsNullOrWhiteSpace($FromZip)) {
     if (-not (Test-Path $FromZip)) { throw "Zip not found: $FromZip" }
+    if (-not [string]::IsNullOrWhiteSpace($Sha256)) {
+        $actual = (Get-FileHash -Algorithm SHA256 $FromZip).Hash.ToLowerInvariant()
+        $expected = $Sha256.Trim().ToLowerInvariant()
+        if ($actual -ne $expected) { throw "SHA-256 mismatch for $FromZip. Expected $expected, got $actual" }
+        Write-Host "    SHA-256 verified"
+    }
     $tempDir = Join-Path $env:TEMP ("OpenReplay-install-" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force $tempDir | Out-Null
     Expand-Archive -Path $FromZip -DestinationPath $tempDir -Force

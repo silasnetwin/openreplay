@@ -37,7 +37,7 @@
 
 2. Press **`Alt+0`** in game to save a clip · **`Ctrl+Alt+O`** toggles the HUD overlay (both rebindable in settings; clips land in `%USERPROFILE%\Videos\OpenReplay`).
 
-Updates are checked against GitHub Releases at startup; downloads are verified against GitHub's published SHA-256 digest before installing.
+Updates are checked against GitHub Releases at startup; downloads are verified against GitHub's published SHA-256 digest before installing (updates are blocked if the digest is missing or mismatched).
 
 ## Features
 

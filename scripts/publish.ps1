@@ -79,7 +79,11 @@ $zipPath = Join-Path $zipDir $zipName
 Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
 Compress-Archive -Path (Join-Path $outDir '*') -DestinationPath $zipPath -CompressionLevel Optimal
 $sizeMb = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
+$hash = (Get-FileHash -Algorithm SHA256 $zipPath).Hash.ToLowerInvariant()
+$shaPath = Join-Path $zipDir ($zipName + ".sha256")
+"$hash  $zipName" | Set-Content -Path $shaPath -Encoding ASCII
 Write-Host "==> Created $zipPath ($sizeMb MB)"
+Write-Host "==> SHA256: $hash ($shaPath)" "
 Write-Host ""
 Write-Host "Next steps:"
 Write-Host "  git push"

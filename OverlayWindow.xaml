@@ -32,7 +32,7 @@
                                        FontFamily="Inter, Inter Variable, Segoe UI Variable Display, Segoe UI" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="16,4,0,0">
-                            <TextBlock x:Name="HudStatus" Text="Buffer aktiv"
+                            <TextBlock x:Name="HudStatus" Text="Buffer active"
                                        FontSize="11" Foreground="#9CA3AF" TextTrimming="CharacterEllipsis"
                                        MaxWidth="240" FontFamily="Inter, Inter Variable, Segoe UI Variable Text, Segoe UI" VerticalAlignment="Center"/>
                             <Button x:Name="RetryBtn" Visibility="Collapsed" Margin="8,0,0,0" Padding="0"
@@ -57,7 +57,7 @@
 
                     <!-- Col 1: audio/mic toggles -->
                     <StackPanel x:Name="TogglesPanel" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                        <Button x:Name="AudioToggleBtn" Width="34" Height="34" Margin="0,0,6,0" AutomationProperties.Name="System-Audio an oder aus"
+                        <Button x:Name="AudioToggleBtn" Width="34" Height="34" Margin="0,0,6,0" AutomationProperties.Name="Toggle system audio"
                                 Background="#1FFFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Cursor="Hand">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
@@ -74,7 +74,7 @@
                             <Path x:Name="AudioIconPath" Data="{StaticResource IcoVolume}" Stroke="#E5E7EB" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="16" Height="16" Stretch="Uniform"/>
                         </Button>
 
-                        <Button x:Name="MicToggleBtn" Width="34" Height="34" AutomationProperties.Name="Mikrofon an oder aus"
+                        <Button x:Name="MicToggleBtn" Width="34" Height="34" AutomationProperties.Name="Toggle microphone"
                                 Background="#1FFFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" Cursor="Hand">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
@@ -110,7 +110,7 @@
                             </Button.Template>
                             <Path Data="{StaticResource IcoSettings}" Stroke="#9CA3AF" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeLineJoin="Round" Fill="Transparent" Width="14" Height="14" Stretch="Uniform"/>
                         </Button>
-                        <Button x:Name="CloseBtn" Width="32" Height="32" AutomationProperties.Name="Ausblenden"
+                        <Button x:Name="CloseBtn" Width="32" Height="32" AutomationProperties.Name="Hide overlay"
                                 Background="Transparent" BorderThickness="0" Cursor="Hand">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
@@ -162,7 +162,7 @@
                             </ControlTemplate>
                         </Button.Template>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                            <TextBlock x:Name="SaveBtnLabel" Text="Clip speichern" FontSize="13" FontWeight="SemiBold" Foreground="#10140C" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="SaveBtnLabel" Text="Save clip" FontSize="13" FontWeight="SemiBold" Foreground="#10140C" VerticalAlignment="Center"/>
                             <Border x:Name="SaveHotkeyBadge" Margin="8,0,0,0" Padding="6,2" CornerRadius="5" Background="#26350E" VerticalAlignment="Center">
                                 <TextBlock x:Name="SaveHotkeyText" Text="Alt+0" FontSize="11" FontWeight="SemiBold" Foreground="#D4FF70"/>
                             </Border>

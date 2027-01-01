@@ -9,23 +9,47 @@ public static class ClipExportService
 {
     public static string FfmpegPath => Recorder.FfmpegPath;
 
-    public static async Task<string?> TrimCopyAsync(string input, double startSec, double endSec, string outputPath)
+    public static async Task<string?> TrimCopyAsync(string input, double startSec, double endSec, string outputPath, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         if (endSec <= startSec) endSec = startSec + 0.1;
         double duration = endSec - startSec;
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
-        // With input-side -ss, input-side -to is relative to the seek and can overshoot the chosen end.
+        // Fast/lossless mode: stream copy. Keyframe limitation: cut starts at nearest keyframe before/at -ss.
         var args = new List<string>
         {
             "-y",
             "-ss", startSec.ToString("0.###", CultureInfo.InvariantCulture),
             "-t", duration.ToString("0.###", CultureInfo.InvariantCulture),
             "-i", input,
+            "-avoid_negative_ts", "make_zero",
             "-c", "copy",
             "-map", "0",
             outputPath
         };
-        var (ok, err) = await RunFfmpegAsync(args);
+        var (ok, err) = await RunFfmpegAsync(args, duration, progress, cancellationToken).ConfigureAwait(false);
+        return ok && File.Exists(outputPath) ? outputPath : null;
+    }
+
+    public static async Task<string?> TrimPreciseAsync(string input, double startSec, double endSec, string outputPath, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        if (endSec <= startSec) endSec = startSec + 0.1;
+        double duration = endSec - startSec;
+        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+        // Precise mode: re-encode for frame-accurate cuts (slower, but accurate).
+        var args = new List<string>
+        {
+            "-y",
+            "-ss", startSec.ToString("0.###", CultureInfo.InvariantCulture),
+            "-t", duration.ToString("0.###", CultureInfo.InvariantCulture),
+            "-i", input,
+            "-map", "0:v:0?",
+            "-map", "0:a?",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+            "-c:a", "aac", "-b:a", "192k",
+            "-movflags", "+faststart",
+            outputPath
+        };
+        var (ok, err) = await RunFfmpegAsync(args, duration, progress, cancellationToken).ConfigureAwait(false);
         return ok && File.Exists(outputPath) ? outputPath : null;
     }
 
@@ -182,7 +206,10 @@ public static class ClipExportService
         return "libx264";
     }
 
-    public static async Task<(bool ok, string err)> RunFfmpegAsync(List<string> args)
+    public static Task<(bool ok, string err)> RunFfmpegAsync(List<string> args)
+        => RunFfmpegAsync(args, expectedDurationSec: 0, progress: null, cancellationToken: default);
+
+    public static async Task<(bool ok, string err)> RunFfmpegAsync(List<string> args, double expectedDurationSec, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         try
         {
@@ -196,8 +223,54 @@ public static class ClipExportService
             foreach (var a in args) psi.ArgumentList.Add(a);
             using var p = Process.Start(psi);
             if (p == null) return (false, "ffmpeg not found");
-            string err = await p.StandardError.ReadToEndAsync();
-            await p.WaitForExitAsync();
+
+            var errLines = new System.Collections.Generic.List<string>();
+            var readErr = Task.Run(async () =>
+            {
+                try
+                {
+                    string? line;
+                    while ((line = await p.StandardError.ReadLineAsync().ConfigureAwait(false)) != null)
+                    {
+                        lock (errLines) errLines.Add(line);
+                        if (expectedDurationSec > 0 && line.StartsWith("out_time_ms=", StringComparison.Ordinal))
+                        {
+                            if (long.TryParse(line.AsSpan("out_time_ms=".Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out var us))
+                                progress?.Report(Math.Clamp(us / 1_000_000.0 / expectedDurationSec, 0, 1));
+                        }
+                        else if (expectedDurationSec > 0 && line.Contains("time="))
+                        {
+                            // Fallback parse: time=HH:MM:SS.xx
+                            var m = Regex.Match(line, @"time=(\d+):(\d+):(\d+(?:\.\d+)?)");
+                            if (m.Success)
+                            {
+                                double sec = int.Parse(m.Groups[1].Value) * 3600 + int.Parse(m.Groups[2].Value) * 60 + double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+                                progress?.Report(Math.Clamp(sec / expectedDurationSec, 0, 1));
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }, CancellationToken.None);
+
+            // Drain stdout too.
+            var readOut = Task.Run(async () => { try { await p.StandardOutput.ReadToEndAsync().ConfigureAwait(false); } catch { } }, CancellationToken.None);
+
+            try
+            {
+                using var reg = cancellationToken.Register(() => { try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch { } });
+                await p.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch { }
+                try { await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); } catch { }
+                return (false, "cancelled");
+            }
+
+            await Task.WhenAll(readErr, readOut).ConfigureAwait(false);
+            string err;
+            lock (errLines) err = string.Join(Environment.NewLine, errLines);
             return (p.ExitCode == 0, err);
         }
         catch (Exception ex) { return (false, ex.Message); }

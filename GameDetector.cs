@@ -63,7 +63,14 @@ public static class GameDetector
     {
         "explorer", "openreplay", "applicationframehost", "shellexperiencehost",
         "searchhost", "startmenuexperiencehost", "textinputhost", "systemsettings",
-        "lockapp", "dwm", "desktop", "pickerhost"
+        "lockapp", "dwm", "desktop", "pickerhost", "searchui", "sihost", "taskmgr"
+    };
+
+    private static readonly HashSet<string> LauncherProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "steam", "steamwebhelper", "epicgameslauncher", "eadesktop", "eaapp", "origin",
+        "upc", "ubisoftconnect", "battle.net", "battlenet", "launcher", "riotclientux",
+        "riotclientservices", "galaxyclient", "goggalaxy", "playnite.desktopapp", "xboxapp"
     };
 
     public static string GetActiveGameName()
@@ -92,6 +99,9 @@ public static class GameDetector
             return "Desktop";
         }
     }
+
+    internal static string PickBestNameForTest(string processName, string windowTitle, string fileDescription)
+        => PickBestName(processName, windowTitle, fileDescription);
 
     public static ClipMetadata CreateMetadataForCurrentForeground(string? title = null)
     {
@@ -133,6 +143,14 @@ public static class GameDetector
         if (procLower.Contains("valorant")) return "Valorant";
         if (procLower.Contains("minecraft")) return "Minecraft";
         if (procLower.Contains("discord")) return "Discord";
+
+        // Launchers are not the game; only use title if it clearly names a game.
+        if (LauncherProcesses.Contains(procLower))
+        {
+            if (LooksLikeGoodName(title) && !LauncherProcesses.Contains(title.ToLowerInvariant().Replace(" ", "")))
+                return title;
+            return "Desktop";
+        }
 
         if (LooksLikeGoodName(desc)) return desc;
         if (LooksLikeGoodName(title)) return title;

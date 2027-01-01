@@ -50,15 +50,14 @@ public static class ThumbnailService
 
         if (!File.Exists(info.PosterPath))
         {
-            await RunFfmpegAsync(new[]
+            await RunFfmpegAtomicAsync(new[]
             {
                 "-y", "-ss", posterAt.ToString("0.###", CultureInfo.InvariantCulture),
                 "-i", videoPath,
                 "-vframes", "1",
                 "-vf", "scale=480:-1",
                 "-q:v", "3",
-                info.PosterPath
-            });
+            }, info.PosterPath);
         }
 
         if (!File.Exists(info.SpritePath))
@@ -66,15 +65,14 @@ public static class ThumbnailService
             // 10 frames evenly distributed across the whole clip.
             string fps = (10.0 / Math.Max(1, duration)).ToString("0.#####", CultureInfo.InvariantCulture);
             string vf = $"fps={fps},scale=320:-1,tile=10x1";
-            await RunFfmpegAsync(new[]
+            await RunFfmpegAtomicAsync(new[]
             {
                 "-y",
                 "-i", videoPath,
                 "-vf", vf,
                 "-frames:v", "1",
                 "-q:v", "4",
-                info.SpritePath
-            });
+            }, info.SpritePath);
         }
 
         return info with { DurationSeconds = duration };
@@ -106,8 +104,14 @@ public static class ThumbnailService
         catch { return 0; }
     }
 
-    private static async Task RunFfmpegAsync(IEnumerable<string> args)
+    /// <summary>
+    /// Runs ffmpeg into a temporary file next to <paramref name="finalPath"/> and
+    /// moves it into place only on success. A failed or killed ffmpeg therefore
+    /// leaves no broken image in the cache.
+    /// </summary>
+    private static async Task RunFfmpegAtomicAsync(IEnumerable<string> args, string finalPath)
     {
+        string temp = finalPath + "." + Guid.NewGuid().ToString("N") + ".tmp" + Path.GetExtension(finalPath);
         try
         {
             var psi = new ProcessStartInfo(Recorder.FfmpegPath)
@@ -118,12 +122,19 @@ public static class ThumbnailService
                 RedirectStandardOutput = true,
             };
             foreach (var a in args) psi.ArgumentList.Add(a);
+            psi.ArgumentList.Add(temp);
             using var p = Process.Start(psi);
             if (p == null) return;
             await p.StandardError.ReadToEndAsync();
             await p.WaitForExitAsync();
+            if (p.ExitCode == 0 && File.Exists(temp))
+                File.Move(temp, finalPath, overwrite: true);
         }
         catch { }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+        }
     }
 
     // Cache key = hash of the path + hash of (size, mtime). Replacing a clip at the

@@ -569,9 +569,11 @@ public partial class App : System.Windows.Application
         folder.Click += (_, _) => global::OpenReplay.MainWindow.OpenFolder(_cfg.OutputFolder);
         var updates = new Forms.ToolStripMenuItem("Check for Updates");
         updates.Click += async (_, _) => await CheckForUpdatesAsync(manual: true);
+        var diagnostics = new Forms.ToolStripMenuItem("Export Diagnostic Logs");
+        diagnostics.Click += async (_, _) => await ExportDiagnosticsAsync();
         var exit = new Forms.ToolStripMenuItem("Exit");
         exit.Click += (_, _) => ExitApp();
-        menu.Items.AddRange(new Forms.ToolStripItem[] { open, save, _pauseItem, overlayItem, folder, updates, exit });
+        menu.Items.AddRange(new Forms.ToolStripItem[] { open, save, _pauseItem, overlayItem, folder, updates, diagnostics, exit });
 
         _tray = new Forms.NotifyIcon
         {
@@ -585,6 +587,24 @@ public partial class App : System.Windows.Application
                 try { Dispatcher.Invoke(() => ShowMainWindow()); } catch (Exception ex) { Log(ex); }
             }
         };
+    }
+
+    private async Task ExportDiagnosticsAsync()
+    {
+        try
+        {
+            string zipPath = await Task.Run(DiagnosticLogService.Export);
+            Dispatcher.Invoke(() =>
+            {
+                _toast?.ShowSuccess("Diagnose-Logs exportiert", zipPath, _cfg, force: true, durationMs: 6000);
+                DiagnosticLogService.RevealInExplorer(zipPath);
+            });
+        }
+        catch (Exception ex)
+        {
+            Log(ex);
+            Dispatcher.Invoke(() => _toast?.ShowError("Export fehlgeschlagen", ex.Message, _cfg, force: true, durationMs: 6000));
+        }
     }
 
     private void ExitApp()

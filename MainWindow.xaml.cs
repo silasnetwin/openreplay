@@ -1149,14 +1149,14 @@ public partial class MainWindow : Window
             catch { }
         };
 
-        var renameBtn = MakeMenuItemButton("Umbenennen", white);
+        var renameBtn = MakeMenuItemButton("Rename", white);
         renameBtn.Click += (_, _) =>
         {
             popup.IsOpen = false;
             RenameClip(clip, gameName, titleText.Text);
         };
 
-        var deleteBtn = MakeMenuItemButton("Löschen",
+        var deleteBtn = MakeMenuItemButton("Delete",
             System.Windows.Media.Color.FromRgb(0xFF, 0x6B, 0x6D));
         deleteBtn.Click += async (_, _) =>
         {
@@ -1330,14 +1330,14 @@ public partial class MainWindow : Window
 
     private void RenameClip(FileInfo clip, string gameName, string currentTitle)
     {
-        var dlg = BuildDialog("Clip umbenennen", "Gib dem Clip einen neuen Namen:", currentTitle, "Umbenennen", danger: false, out var input);
+        var dlg = BuildDialog("Rename clip", "Gib dem Clip einen neuen Namen:", currentTitle, "Rename", danger: false, out var input);
         if (dlg.ShowDialog() != true) return;
         string v = (input?.Text ?? "").Trim();
         if (v.Length == 0 || string.Equals(v, currentTitle, StringComparison.Ordinal)) return;
         try { _clipLibrary.Rename(clip.FullName, gameName, v); }
         catch (Exception ex)
         {
-            _toast?.ShowError("Clip konnte nicht umbenannt werden", ex.Message, _cfg, force: true);
+            _toast?.ShowError("Could not rename clip", ex.Message, _cfg, force: true);
             return;
         }
         RefreshClips();
@@ -1346,19 +1346,19 @@ public partial class MainWindow : Window
     private async Task DeleteClipAsync(FileInfo clip)
     {
         string friendly = ClipTitle(clip, GameDetector.ResolveGameForClip(clip.FullName));
-        var dlg = BuildDialog("Clip löschen",
-            $"„{friendly}“ wirklich löschen?\n\nDie Videodatei und die Clip-Metadaten werden in den Papierkorb verschoben und können dort wiederhergestellt werden.",
-            null, "Löschen", danger: true, out _);
+        var dlg = BuildDialog("Delete clip",
+            $"Delete \"{friendly}\"?\n\nThe video and its metadata sidecar will be moved to the Recycle Bin and can be restored.",
+            null, "Delete", danger: true, out _);
         if (dlg.ShowDialog() != true) return;
 
         try
         {
             _clipLibrary.Delete(clip.FullName);
-            _toast?.ShowToast("Clip gelöscht", "Der Clip liegt jetzt im Papierkorb und kann wiederhergestellt werden.", _cfg, force: false, success: true);
+            _toast?.ShowToast("Clip deleted", "The clip is in the Recycle Bin and can be restored.", _cfg, force: false, success: true);
         }
         catch (Exception ex)
         {
-            _toast?.ShowToast("Löschen fehlgeschlagen", ex.Message, _cfg, force: true, success: false);
+            _toast?.ShowToast("Delete failed", ex.Message, _cfg, force: true, success: false);
         }
         RefreshClips();
         await Task.CompletedTask;
@@ -1400,7 +1400,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            _toast?.ShowError("Clip konnte nicht geöffnet werden", ex.Message, _cfg, force: true);
+            _toast?.ShowError("Could not open clip", ex.Message, _cfg, force: true);
         }
     }
 
@@ -1416,12 +1416,12 @@ public partial class MainWindow : Window
             string outName = $"{baseName}_discord_{targetMb}mb_{DateTime.Now:HHmmss}.mp4";
             string outPath = Path.Combine(dir, outName);
 
-            _toast?.ShowToast("Export läuft...", $"Erstelle Discord-Clip (< {targetMb} MB)", _cfg, force: true, success: true);
+            _toast?.ShowToast("Exporting...", $"Creating Discord clip (< {targetMb} MB)", _cfg, force: true, success: true);
 
             var result = await Task.Run(() => ClipExportService.ExportForDiscordAsync(path, 0, duration, targetMb, outPath));
             if (result == null)
             {
-                _toast?.ShowToast("Export fehlgeschlagen", "FFmpeg konnte den Clip nicht exportieren.", _cfg, force: true, success: false);
+                _toast?.ShowToast("Export failed", "FFmpeg could not export the clip.", _cfg, force: true, success: false);
                 return;
             }
 
@@ -1442,11 +1442,11 @@ public partial class MainWindow : Window
                 new("Ctrl", true), new("+"), new("V", true),
                 new(" in Discord drücken")
             };
-            _toast?.ShowToast($"Bereit für Discord (< {targetMb} MB)", parts, _cfg, force: true, success: true);
+            _toast?.ShowToast($"Ready for Discord (< {targetMb} MB)", parts, _cfg, force: true, success: true);
         }
         catch (Exception ex)
         {
-            _toast?.ShowToast("Export fehlgeschlagen", ex.Message, _cfg, force: true, success: false);
+            _toast?.ShowToast("Export failed", ex.Message, _cfg, force: true, success: false);
         }
     }
 
@@ -1558,7 +1558,7 @@ public partial class MainWindow : Window
         SyncFromConfig();
         GlassChanged?.Invoke();
         if (restartRecorder) SettingsChanged?.Invoke(); else HotkeyChanged?.Invoke();
-        _toast?.ShowToast("Einstellungen gespeichert", "Änderungen wurden übernommen.", _cfg, force: true, success: true);
+        _toast?.ShowToast("Settings saved", "Your changes were applied.", _cfg, force: true, success: true);
     }
 
     private void BrowseOutputFolder()

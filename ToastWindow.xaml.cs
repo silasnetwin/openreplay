@@ -66,7 +66,7 @@ public partial class ToastWindow : Window
 
     // --- Backward-compatible API ---
     public void ShowToast(string sub, Config? cfg = null, bool force = false)
-        => ShowToast("Clip gespeichert", new[] { new ToastPart(sub) }, cfg, force, success: true);
+        => ShowToast("Clip saved", new[] { new ToastPart(sub) }, cfg, force, success: true);
 
     public void ShowToast(string title, string sub, Config? cfg = null, bool force = false, bool success = true)
         => ShowInternal(title, sub, null, cfg, force, success ? ToastKind.Success : ToastKind.Warning, null, TimeSpan.FromSeconds(success ? 3 : 5));

@@ -34,7 +34,7 @@ public partial class ClipEditorWindow : Window
         _cfg = cfg;
         InitializeComponent();
 
-        TitleText.Text = $"Clip bearbeiten – {Path.GetFileName(inputPath)}";
+        TitleText.Text = $"Edit clip – {Path.GetFileName(inputPath)}";
         MaximizeBtn.Click += (_, _) => ToggleMaximize();
         MaximizeBtn.MouseEnter += (_, _) => MaximizeBtn.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x26, 0x26, 0x28));
         MaximizeBtn.MouseLeave += (_, _) => MaximizeBtn.Background = System.Windows.Media.Brushes.Transparent;
@@ -113,7 +113,7 @@ public partial class ClipEditorWindow : Window
     {
         bool maximized = WindowState == WindowState.Maximized;
         MaximizeIcon.Data = (Geometry)FindResource(maximized ? "IcoRestore" : "IcoMaximize");
-        string label = maximized ? "Wiederherstellen" : "Maximieren";
+        string label = maximized ? "Restore" : "Maximize";
         AutomationProperties.SetName(MaximizeBtn, label);
         MaximizeBtn.ToolTip = maximized ? "Fenster wiederherstellen" : "Fenster maximieren";
     }
@@ -250,7 +250,7 @@ public partial class ClipEditorWindow : Window
         _endSec = Clamp(_endSec, _startSec + 0.05, _durationSec);
         StartBox.Text = _startSec.ToString("0.0", CultureInfo.InvariantCulture);
         EndBox.Text = _endSec.ToString("0.0", CultureInfo.InvariantCulture);
-        SelectionText.Text = $"Auswahl: {Fmt(_startSec)}–{Fmt(_endSec)} · {Fmt(_endSec - _startSec)}";
+        SelectionText.Text = $"Selection: {Fmt(_startSec)}–{Fmt(_endSec)} · {Fmt(_endSec - _startSec)}";
         UpdateTimelineRuler();
 
         double w = RangeCanvas.ActualWidth;
@@ -373,7 +373,7 @@ public partial class ClipEditorWindow : Window
                 if (outPath == null)
                 {
                     try { if (File.Exists(tempOut)) File.Delete(tempOut); } catch { }
-                    StatusText.Text = "Trim fehlgeschlagen.";
+                    StatusText.Text = "Trim failed.";
                     return;
                 }
 
@@ -410,17 +410,17 @@ public partial class ClipEditorWindow : Window
                 string outName = $"{baseName}_trim_{DateTime.Now:HHmmss}.mp4";
                 string outPath = Path.Combine(dir, outName);
                 var result = await Task.Run(() => ClipExportService.TrimCopyAsync(_inputPath, startSec, endSec, outPath));
-                if (result == null) { StatusText.Text = "Trim fehlgeschlagen."; return; }
+                if (result == null) { StatusText.Text = "Trim failed."; return; }
                 try { var meta = ClipMetadata.TryReadForVideo(_inputPath) ?? new ClipMetadata { Game = GameDetector.ResolveGameForClip(_inputPath), CreatedAt = DateTime.Now }; ClipMetadata.WriteForVideo(result, meta); } catch { }
                 await Task.Run(() => ThumbnailService.EnsureThumbnailsAsync(result));
                 ClipSaved?.Invoke(result);
-                StatusText.Text = $"Gespeichert: {Path.GetFileName(result)}";
-                ShowToastSafe("Clip gespeichert", $"{Fmt(_endSec - _startSec)} · getrimmt", false, true);
+                StatusText.Text = $"Saved: {Path.GetFileName(result)}";
+                ShowToastSafe("Clip saved", $"{Fmt(_endSec - _startSec)} · trimmed", false, true);
             }
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Fehler: {ex.Message}";
+            StatusText.Text = $"Error: {ex.Message}";
         }
         finally
         {
@@ -455,7 +455,7 @@ public partial class ClipEditorWindow : Window
         var content = new StackPanel();
         content.Children.Add(new TextBlock
         {
-            Text = "Original ersetzen?",
+            Text = "Replace original?",
             Foreground = System.Windows.Media.Brushes.White,
             FontSize = 16,
             FontWeight = FontWeights.SemiBold,
@@ -463,7 +463,7 @@ public partial class ClipEditorWindow : Window
         });
         content.Children.Add(new TextBlock
         {
-            Text = "Der ausgewählte Schnittbereich ersetzt die Originaldatei. Diese Aktion lässt sich nicht rückgängig machen.",
+            Text = "The selected range will replace the original file. This cannot be undone.",
             Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3)),
             FontSize = 13,
             LineHeight = 19,
@@ -480,7 +480,7 @@ public partial class ClipEditorWindow : Window
         };
         var cancel = new System.Windows.Controls.Button
         {
-            Content = "Abbrechen",
+            Content = "Cancel",
             Height = 36,
             MinWidth = 104,
             Margin = new Thickness(0, 0, 10, 0),
@@ -491,7 +491,7 @@ public partial class ClipEditorWindow : Window
         cancel.Click += (_, _) => dlg.DialogResult = false;
         var confirm = new System.Windows.Controls.Button
         {
-            Content = "Original ersetzen",
+            Content = "Replace original",
             Height = 36,
             MinWidth = 132,
             Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE9, 0x4F, 0x56)),
@@ -531,8 +531,8 @@ public partial class ClipEditorWindow : Window
             var result = await Task.Run(() => ClipExportService.ExportForDiscordAsync(_inputPath, startSec, endSec, targetMb, outPath));
             if (result == null)
             {
-                StatusText.Text = "Discord-Export fehlgeschlagen.";
-                ShowToastSafe("Export fehlgeschlagen", "FFmpeg konnte den Clip nicht exportieren.", false, false);
+                StatusText.Text = "Discord export failed.";
+                ShowToastSafe("Export failed", "FFmpeg could not export the clip.", false, false);
                 return;
             }
 
@@ -549,12 +549,12 @@ public partial class ClipEditorWindow : Window
                 new("Ctrl", true), new("+"), new("V", true),
                 new(" in Discord drücken")
             };
-            ShowToastSafe($"Bereit für Discord (< {targetMb} MB)", null, false, true, parts);
+            ShowToastSafe($"Ready for Discord (< {targetMb} MB)", null, false, true, parts);
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Fehler: {ex.Message}";
-            ShowToastSafe("Export fehlgeschlagen", ex.Message, false, false);
+            StatusText.Text = $"Error: {ex.Message}";
+            ShowToastSafe("Export failed", ex.Message, false, false);
         }
         finally
         {
@@ -593,7 +593,7 @@ public partial class ClipEditorWindow : Window
     {
         PlayPauseIcon.Data = (Geometry)FindResource(playing ? "IcoPause" : "IcoPlay");
         PlayPauseIcon.Fill = System.Windows.Media.Brushes.White;
-        string action = playing ? "Wiedergabe pausieren" : "Wiedergabe starten";
+        string action = playing ? "Pause playback" : "Play";
         AutomationProperties.SetName(PlayPauseBtn, action);
     }
 

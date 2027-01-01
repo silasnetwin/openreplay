@@ -490,7 +490,7 @@ public partial class OverlayWindow : Window
         {
             StatusDot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B));
             HudStatus.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFD, 0xE6, 0x8A));
-            HudStatus.Text = "Aufnahme pausiert";
+            HudStatus.Text = "Recording paused";
             HudStatus.ToolTip = s;
             RetryBtn.Visibility = Visibility.Visible;
         }
@@ -506,14 +506,14 @@ public partial class OverlayWindow : Window
         {
             StatusDot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE9, 0x4F, 0x56));
             HudStatus.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFC, 0xA5, 0xA5));
-            HudStatus.Text = "Aufnahmefehler";
+            HudStatus.Text = "Capture error";
             HudStatus.ToolTip = s; // full details on hover, no layout blow-up
             RetryBtn.Visibility = Visibility.Visible;
         }
         else
         {
             HudStatus.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x9C, 0xA3, 0xAF));
-            HudStatus.Text = string.IsNullOrWhiteSpace(s) ? "Bereit" : (s.Length > 42 ? s[..42] + "..." : s);
+            HudStatus.Text = string.IsNullOrWhiteSpace(s) ? "Ready" : (s.Length > 42 ? s[..42] + "..." : s);
             HudStatus.ToolTip = s;
             RetryBtn.Visibility = Visibility.Collapsed;
         }

@@ -588,12 +588,12 @@ public sealed class Recorder : IDisposable
         LastSaveError = "";
         if (!IsRunning)
         {
-            LastSaveError = "Der Aufnahme-Buffer läuft gerade nicht.";
+            LastSaveError = "The replay buffer is not running.";
             return null;
         }
         if (!Directory.Exists(SegmentDir))
         {
-            LastSaveError = "Der Aufnahme-Buffer enthält noch keine fertigen Clips.";
+            LastSaveError = "The replay buffer has no finished clips yet.";
             return null;
         }
 

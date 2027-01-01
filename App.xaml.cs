@@ -259,7 +259,7 @@ public partial class App : System.Windows.Application
         {
             Log(ex);
             if (manual)
-                Dispatcher.Invoke(() => _toast?.ShowError("Update-Prüfung fehlgeschlagen", ex.Message, _cfg, force: true));
+                Dispatcher.Invoke(() => _toast?.ShowError("Update check failed", ex.Message, _cfg, force: true));
         }
         finally { _updateBusy = false; }
     }
@@ -284,7 +284,7 @@ public partial class App : System.Windows.Application
         {
             Log(ex);
             Updater.Log("install failed: " + ex);
-            Dispatcher.Invoke(() => _toast?.ShowError("Update fehlgeschlagen", ex.Message, _cfg, force: true, durationMs: 8000));
+            Dispatcher.Invoke(() => _toast?.ShowError("Update failed", ex.Message, _cfg, force: true, durationMs: 8000));
         }
     }
 
@@ -304,9 +304,9 @@ public partial class App : System.Windows.Application
         _main?.SetHotkeyStatus(_hotkeys.LastStatus);
 
         if (!_hotkeys.SaveHotkeyRegistered)
-            _toast?.ShowError("Save-Hotkey nicht verfügbar", _hotkeys.SaveHotkeyError, _cfg, force: true, durationMs: 8000);
+            _toast?.ShowError("Save hotkey unavailable", _hotkeys.SaveHotkeyError, _cfg, force: true, durationMs: 8000);
         else if (!_hotkeys.OverlayHotkeyRegistered)
-            _toast?.ShowError("Overlay-Hotkey nicht verfügbar", _hotkeys.OverlayHotkeyError, _cfg, force: true, durationMs: 8000);
+            _toast?.ShowError("Overlay hotkey unavailable", _hotkeys.OverlayHotkeyError, _cfg, force: true, durationMs: 8000);
     }
 
     private async Task RestartRecorder()
@@ -396,7 +396,7 @@ public partial class App : System.Windows.Application
             {
                 Dispatcher.Invoke(() =>
                 {
-                    _toast?.ShowSuccess("Buffer läuft", "Clips können jetzt gespeichert werden.", _cfg, force: true, durationMs: 2200);
+                    _toast?.ShowSuccess("Buffer running", "You can save clips now.", _cfg, force: true, durationMs: 2200);
                     if (_tray != null) _tray.Text = "OpenReplay";
                 });
             }

@@ -102,9 +102,9 @@ public sealed class HotkeyService : IDisposable
         {
             ERROR_HOTKEY_ALREADY_REGISTERED => "wird bereits von einer anderen Anwendung verwendet",
             ERROR_INVALID_PARAMETER => "ist ungültig",
-            _ => $"konnte nicht registriert werden (Windows-Fehler {error})",
+            _ => $"could not be registered (Windows error {error})",
         };
-        return $"{hotkey.Display} {reason}. Wähle in den Einstellungen eine andere Tastenkombination.";
+        return $"{hotkey.Display} {reason}. Choose a different shortcut in Settings.";
     }
 
     private string BuildStatus(Config cfg)
@@ -112,7 +112,7 @@ public sealed class HotkeyService : IDisposable
         string save = SaveHotkeyRegistered ? cfg.SaveHotkey.Display : $"{cfg.SaveHotkey.Display} (nicht verfügbar)";
         string overlay = OverlayHotkeyRegistered ? cfg.OverlayHotkey.Display : $"{cfg.OverlayHotkey.Display} (nicht verfügbar)";
         if (SaveHotkeyRegistered && OverlayHotkeyRegistered)
-            return $"Hotkeys aktiv: Speichern {save} | Overlay {overlay}";
+            return $"Hotkeys active: Save {save} | Overlay {overlay}";
         string issue = !SaveHotkeyRegistered ? SaveHotkeyError : OverlayHotkeyError;
         return $"Hotkey-Problem: {issue}";
     }

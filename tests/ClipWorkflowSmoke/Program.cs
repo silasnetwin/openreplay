@@ -241,17 +241,17 @@ internal static class Program
             var button = editor.FindName("MaximizeBtn") as Button
                 ?? throw new InvalidOperationException("Clip editor maximize button was not found.");
             if (editor.WindowState != WindowState.Normal ||
-                AutomationProperties.GetName(button) != "Maximieren")
+                AutomationProperties.GetName(button) != "Maximize")
                 throw new InvalidOperationException("Clip editor did not start in its normal, maximizable state.");
 
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (editor.WindowState != WindowState.Maximized ||
-                AutomationProperties.GetName(button) != "Wiederherstellen")
+                AutomationProperties.GetName(button) != "Restore")
                 throw new InvalidOperationException("Clip editor maximize action did not maximize and relabel the button.");
 
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (editor.WindowState != WindowState.Normal ||
-                AutomationProperties.GetName(button) != "Maximieren")
+                AutomationProperties.GetName(button) != "Maximize")
                 throw new InvalidOperationException("Clip editor restore action did not restore the normal state.");
 
             Console.WriteLine("PASS clip editor maximize and restore actions");

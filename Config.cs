@@ -144,6 +144,14 @@ public sealed class Config
             if (File.Exists(FilePath))
             {
                 var c = JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath), Opt) ?? new Config();
+                // JSON null overrides non-nullable defaults, so normalize before migrations touch them.
+                c.SaveHotkey ??= new Hotkey { Mods = 1, Vk = 0x30 };
+                c.OverlayHotkey ??= new Hotkey { Mods = 1 | 2, Vk = 0x4F };
+                c.AudioDeviceId ??= "";
+                c.CaptureWindowTitle ??= "";
+                c.Encoder ??= "Auto";
+                if (string.IsNullOrWhiteSpace(c.OutputFolder))
+                    c.OutputFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "OpenReplay");
                 bool changed = false;
                 if (c.SettingsVersion < 2) // v1 -> v2: crisp 1080p60 defaults replace the old 720p30 ones
                 {
@@ -179,7 +187,24 @@ public sealed class Config
                 return c;
             }
         }
-        catch { /* start fresh on corrupt config */ }
+        catch
+        {
+            // Keep a copy of an unreadable config so the next Save() cannot destroy it
+            // without a recovery path.
+            try
+            {
+                if (File.Exists(FilePath))
+                    File.Copy(FilePath, Path.Combine(Dir, $"config.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}.json"), overwrite: true);
+            }
+            catch { }
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                File.AppendAllText(Path.Combine(Dir, "config-error.log"),
+                    $"{DateTime.Now:O} Could not read config.json; starting with defaults.{Environment.NewLine}");
+            }
+            catch { }
+        }
         return new Config();
     }
 
@@ -188,7 +213,10 @@ public sealed class Config
         try
         {
             Directory.CreateDirectory(Dir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Opt));
+            // Write to a temp file first so a crash mid-write cannot leave a truncated config.json.
+            string tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Opt));
+            File.Move(tmp, FilePath, overwrite: true);
         }
         catch { }
     }

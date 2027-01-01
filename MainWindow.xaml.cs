@@ -586,6 +586,8 @@ public partial class MainWindow : Window
         {
             Margin = new Thickness(8, 0, 8, 16),
             Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1F, 0x1F, 0x20)),
+            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2A, 0x2A, 0x2B)),
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             ClipToBounds = true,
             Cursor = System.Windows.Input.Cursors.Hand
@@ -868,6 +870,14 @@ public partial class MainWindow : Window
             double w = card.ActualWidth;
             if (w > 0) preview.Height = Math.Max(120, w * 9.0 / 16.0);
         };
+
+        // Hover feedback on the whole card, so the card reads as one clickable unit.
+        var normalBg = card.Background;
+        var normalBorder = card.BorderBrush;
+        var hoverBg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x26, 0x26, 0x29));
+        var hoverBorder = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3C, 0x3C, 0x42));
+        card.MouseEnter += (_, _) => { card.Background = hoverBg; card.BorderBrush = hoverBorder; };
+        card.MouseLeave += (_, _) => { card.Background = normalBg; card.BorderBrush = normalBorder; };
 
         // ---------- Hover preview / scrub ----------
         BitmapSource? spriteSource = null;

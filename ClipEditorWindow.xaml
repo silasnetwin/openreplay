@@ -7,6 +7,56 @@
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="38" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="8" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <!-- Match the MainWindow caption buttons: neutral hover, red close hover. -->
+        <Style x:Key="EditorCaptionButton" TargetType="Button">
+            <Setter Property="Width" Value="46"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#F4F4F5"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2A2A2B"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#3A3A3C"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="EditorCaptionCloseButton" TargetType="Button" BasedOn="{StaticResource EditorCaptionButton}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#C42B1C"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#A92216"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Grid Background="#161617">
         <Grid.RowDefinitions>
             <RowDefinition Height="38"/>
@@ -24,14 +74,14 @@
             <TextBlock x:Name="TitleText" Text="Clip bearbeiten" VerticalAlignment="Center" Margin="14,0,0,0"
                        Foreground="#F4F4F5" FontFamily="Inter, Inter Variable, Segoe UI Variable Display, Segoe UI" FontSize="13" FontWeight="SemiBold"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
-                <Button x:Name="MaximizeBtn" Width="46" Height="38" Background="Transparent" Foreground="#F4F4F5"
-                        BorderThickness="0" AutomationProperties.Name="Maximieren" ToolTip="Fenster maximieren">
-                    <Path x:Name="MaximizeIcon" Data="{StaticResource IcoMaximize}" Stroke="#F4F4F5" StrokeThickness="1.5"
+                <Button x:Name="MaximizeBtn" Style="{StaticResource EditorCaptionButton}"
+                        AutomationProperties.Name="Maximieren" ToolTip="Fenster maximieren">
+                    <Path x:Name="MaximizeIcon" Data="{StaticResource IcoMaximize}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5"
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                           Fill="Transparent" Width="13" Height="13" Stretch="Uniform"/>
                 </Button>
-                <Button x:Name="CloseBtn" Width="46" Height="38" Background="Transparent" Foreground="#F4F4F5" BorderThickness="0" AutomationProperties.Name="Schließen">
-                        <Path Data="{StaticResource IcoClose}" Stroke="#F4F4F5" StrokeThickness="1.6" StrokeStartLineCap="Round" Width="10" Height="10" Stretch="Uniform"/>
+                <Button x:Name="CloseBtn" Style="{StaticResource EditorCaptionCloseButton}" AutomationProperties.Name="Schließen">
+                        <Path Data="{StaticResource IcoClose}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeStartLineCap="Round" Width="10" Height="10" Stretch="Uniform"/>
                     </Button>
             </StackPanel>
         </Grid>

@@ -70,18 +70,31 @@ public partial class App : System.Windows.Application
                     if (ppid == null) continue;
                     if (ppid == myId) continue;
 
-                    bool parentIsLiveOpenReplay = false;
+                    // Only clean true orphans: ffmpeg whose parent process is gone.
+                    // A live parent (PowerShell, another recorder, ...) owns the process;
+                    // killing it would abort an unrelated job that happens to run the
+                    // same ffmpeg.exe resolved from PATH.
+                    bool parentAlive = false;
                     try
                     {
-                        var parent = Process.GetProcessById(ppid.Value);
-                        parentIsLiveOpenReplay = !parent.HasExited && parent.ProcessName.Contains("OpenReplay", StringComparison.OrdinalIgnoreCase);
+                        using var parent = Process.GetProcessById(ppid.Value);
+                        parentAlive = !parent.HasExited;
                     }
-                    catch { parentIsLiveOpenReplay = false; }
+                    catch { parentAlive = false; }
+                    if (parentAlive) continue;
 
-                    if (!parentIsLiveOpenReplay)
-                    {
-                        try { p.Kill(entireProcessTree: true); } catch { try { p.Kill(); } catch { } }
-                    }
+                    // Orphans are only ours when ffmpeg lives next to the app or in
+                    // OpenReplay's own install/data folders. A shared PATH ffmpeg could
+                    // belong to any other tool.
+                    var appDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                        + Path.DirectorySeparatorChar;
+                    var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                    bool ownedPath = path.StartsWith(appDir, StringComparison.OrdinalIgnoreCase)
+                        || path.StartsWith(Path.Combine(localAppData, "OpenReplay") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                        || path.StartsWith(Path.Combine(localAppData, "Programs", "OpenReplay") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+                    if (!ownedPath) continue;
+
+                    try { p.Kill(entireProcessTree: true); } catch { try { p.Kill(); } catch { } }
                 }
                 catch { }
                 finally { try { p.Dispose(); } catch { } }

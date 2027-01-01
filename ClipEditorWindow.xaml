@@ -22,7 +22,7 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="TitleText" Text="Clip bearbeiten" VerticalAlignment="Center" Margin="14,0,0,0"
-                       Foreground="#F4F4F5" FontFamily="Inter, Inter Variable, Segoe UI Variable Display, Segoe UI" FontSize="13" FontWeight="SemiBold"/>
+                       Foreground="#F4F4F5" FontFamily="{StaticResource DisplayFont}" FontSize="13" FontWeight="SemiBold"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
                 <Button x:Name="MaximizeBtn" Width="46" Height="38" Background="Transparent" Foreground="#F4F4F5"
                         BorderThickness="0" AutomationProperties.Name="Maximieren" ToolTip="Fenster maximieren">
@@ -92,7 +92,7 @@
                                             ToolTip="Lautstärke nur für die Vorschau einstellen"/>
                                     <TextBlock x:Name="VolumeValueText" Grid.Column="3" Width="38" Text="80%" TextAlignment="Right"
                                                Foreground="#D4D4D8" VerticalAlignment="Center" Margin="4,0,0,0"
-                                               FontFamily="Inter, Inter Variable, Segoe UI Variable Text, Segoe UI" FontSize="12"
+                                               FontFamily="{StaticResource UiFont}" FontSize="12"
                                                AutomationProperties.Name="Vorschau-Lautstärke in Prozent"/>
                                 </Grid>
                             </Border>
@@ -118,7 +118,7 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="Timeline" Foreground="#F4F4F5" FontSize="14" FontWeight="SemiBold"
-                                   FontFamily="Inter, Inter Variable, Segoe UI Variable Display, Segoe UI"/>
+                                   FontFamily="{StaticResource DisplayFont}"/>
                         <TextBlock x:Name="CurrentTimeText" Text="00:00" Foreground="#BFF83E" FontSize="14" FontWeight="SemiBold"
                                    VerticalAlignment="Center" Margin="16,0,0,0" AutomationProperties.Name="Aktuelle Wiedergabeposition"/>
                         <TextBlock Text="/" Foreground="#71717A" FontSize="12" VerticalAlignment="Center" Margin="6,0"/>

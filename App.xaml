@@ -12,6 +12,8 @@
         <SolidColorBrush x:Key="DsAccent" Color="#BFF83E"/>
         <SolidColorBrush x:Key="DsAccentHover" Color="#D4FF70"/>
         <SolidColorBrush x:Key="DsRed" Color="#E94F56"/>
+        <FontFamily x:Key="UiFont">Inter, Inter Variable, Segoe UI Variable Text, Segoe UI</FontFamily>
+        <FontFamily x:Key="DisplayFont">Inter, Inter Variable, Segoe UI Variable Display, Segoe UI</FontFamily>
 
         <!-- Legacy keys used by control styles / other windows -->
         <SolidColorBrush x:Key="Bg" Color="#000000"/>
@@ -402,7 +404,7 @@
         <Style TargetType="MenuItem">
             <Setter Property="Foreground" Value="#F2F3F5"/>
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="FontFamily" Value="Inter, Inter Variable, Segoe UI Variable Text, Segoe UI"/>
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
             <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
             <Setter Property="Template">
                 <Setter.Value>

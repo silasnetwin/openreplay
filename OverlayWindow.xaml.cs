@@ -446,10 +446,10 @@ public partial class OverlayWindow : Window
     private static void StyleQuickToggle(System.Windows.Controls.Button btn, bool active)
     {
         btn.Background = new SolidColorBrush(active
-            ? System.Windows.Media.Color.FromArgb(0x26, 0x19, 0xC3, 0x7D)
+            ? System.Windows.Media.Color.FromArgb(0x26, 0xBF, 0xF8, 0x3E)
             : System.Windows.Media.Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF));
         btn.BorderBrush = new SolidColorBrush(active
-            ? System.Windows.Media.Color.FromArgb(0x55, 0x19, 0xC3, 0x7D)
+            ? System.Windows.Media.Color.FromArgb(0x55, 0xBF, 0xF8, 0x3E)
             : System.Windows.Media.Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
     }
 
@@ -725,11 +725,11 @@ internal sealed class SnapTargetsWindow : Window
         var dot = box.Child as Border;
         if (active)
         {
-            box.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x19, 0xC3, 0x7D));
-            box.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x19, 0xC3, 0x7D));
+            box.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xBF, 0xF8, 0x3E));
+            box.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xBF, 0xF8, 0x3E));
             box.BorderThickness = new Thickness(1);
             box.Opacity = 1.0;
-            if (dot != null) dot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x05, 0x20, 0x18));
+            if (dot != null) dot.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x10, 0x14, 0x0C));
             if (box.RenderTransform is ScaleTransform st) { st.ScaleX = 1.08; st.ScaleY = 1.08; }
         }
         else

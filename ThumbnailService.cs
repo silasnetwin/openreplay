@@ -13,26 +13,36 @@ public static class ThumbnailService
 {
     public static string ThumbDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenReplay", "thumbs");
 
-    public static ClipThumbInfo GetPaths(string videoPath)
+    public static ClipThumbInfo GetPaths(string videoPath) => GetPaths(videoPath, MakeKey(videoPath));
+
+    private static ClipThumbInfo GetPaths(string videoPath, string key)
     {
         Directory.CreateDirectory(ThumbDir);
-        string key = MakeKey(videoPath);
-        return new ClipThumbInfo(
-            Path.Combine(ThumbDir, key + "_poster.jpg"),
-            Path.Combine(ThumbDir, key + "_sprite.jpg"),
-            0);
+        string poster = Path.Combine(ThumbDir, key + "_poster.jpg");
+        string sprite = Path.Combine(ThumbDir, key + "_sprite.jpg");
+        return new ClipThumbInfo(poster, sprite, ReadCachedDuration(poster));
     }
 
     public static async Task<ClipThumbInfo> EnsureThumbnailsAsync(string videoPath)
     {
-        var info = GetPaths(videoPath);
+        string key = MakeKey(videoPath);
+        var info = GetPaths(videoPath, key);
         Directory.CreateDirectory(ThumbDir);
+        CleanStaleCache(videoPath, key);
 
         if (File.Exists(info.PosterPath) && File.Exists(info.SpritePath))
-            return info with { DurationSeconds = await ProbeDurationAsync(videoPath) };
+        {
+            // Reuse the cached duration instead of spawning ffmpeg for every card refresh.
+            if (info.DurationSeconds > 0.1) return info;
+            double probed = await ProbeDurationAsync(videoPath);
+            if (probed > 0.1) WriteCachedDuration(info.PosterPath, probed);
+            return info with { DurationSeconds = probed };
+        }
 
-        double duration = await ProbeDurationAsync(videoPath);
+        double duration = info.DurationSeconds;
+        if (duration <= 0.1) duration = await ProbeDurationAsync(videoPath);
         if (duration <= 0.1) duration = 30; // fallback
+        WriteCachedDuration(info.PosterPath, duration);
 
         double posterAt = Math.Clamp(duration * 0.15, 0.5, Math.Max(0.5, duration - 0.2));
 
@@ -114,10 +124,73 @@ public static class ThumbnailService
         catch { }
     }
 
+    // Cache key = hash of the path + hash of (size, mtime). Replacing a clip at the
+    // same path ("Original ersetzen") produces a new key, so stale thumbnails are
+    // not served for the new content.
     private static string MakeKey(string path)
+    {
+        string prefix = PathPrefix(path);
+        string version = "0";
+        try
+        {
+            var fi = new FileInfo(path);
+            if (fi.Exists) version = $"{fi.Length}:{fi.LastWriteTimeUtc.Ticks}";
+        }
+        catch { }
+        byte[] versionHash = SHA1.HashData(Encoding.UTF8.GetBytes(version));
+        return prefix + "_" + Convert.ToHexString(versionHash.AsSpan(0, 8)).ToLowerInvariant();
+    }
+
+    private static string PathPrefix(string path)
     {
         string src = Path.GetFullPath(path).ToLowerInvariant();
         byte[] hash = SHA1.HashData(Encoding.UTF8.GetBytes(src));
         return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    private static void CleanStaleCache(string videoPath, string currentKey)
+    {
+        try
+        {
+            string prefix = PathPrefix(videoPath) + "_";
+            foreach (var file in Directory.EnumerateFiles(ThumbDir, prefix + "*"))
+            {
+                if (!Path.GetFileName(file).StartsWith(currentKey + "_", StringComparison.OrdinalIgnoreCase))
+                    try { File.Delete(file); } catch { }
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>Removes every cached poster/sprite/duration for a video path (clip delete).</summary>
+    public static void DeleteCachedForVideo(string videoPath)
+    {
+        try
+        {
+            if (!Directory.Exists(ThumbDir)) return;
+            string prefix = PathPrefix(videoPath) + "_";
+            foreach (var file in Directory.EnumerateFiles(ThumbDir, prefix + "*"))
+                try { File.Delete(file); } catch { }
+        }
+        catch { }
+    }
+
+    private static double ReadCachedDuration(string posterPath)
+    {
+        try
+        {
+            string durationPath = posterPath + ".duration";
+            if (File.Exists(durationPath) &&
+                double.TryParse(File.ReadAllText(durationPath).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double d) &&
+                d > 0.1)
+                return d;
+        }
+        catch { }
+        return 0;
+    }
+
+    private static void WriteCachedDuration(string posterPath, double duration)
+    {
+        try { File.WriteAllText(posterPath + ".duration", duration.ToString("0.###", CultureInfo.InvariantCulture)); } catch { }
     }
 }

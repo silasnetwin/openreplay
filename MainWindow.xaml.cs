@@ -433,6 +433,7 @@ public partial class MainWindow : Window
             filtered = filtered.Where(c =>
                 c.File.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                 c.Game.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(c.Title) && c.Title!.Contains(q, StringComparison.OrdinalIgnoreCase)) ||
                 c.File.LastWriteTime.ToString("dd.MM.yyyy HH:mm").Contains(q, StringComparison.OrdinalIgnoreCase));
         }
 
@@ -461,7 +462,7 @@ public partial class MainWindow : Window
         ClipListPanel.Visibility = Visibility.Visible;
 
         foreach (var clip in list)
-            ClipListPanel.Children.Add(CreateClipCard(clip.File, clip.Game));
+            ClipListPanel.Children.Add(CreateClipCard(clip.File, clip.Game, clip.Title));
 
         Dispatcher.BeginInvoke(new Action(UpdateGridColumns), System.Windows.Threading.DispatcherPriority.Loaded);
     }
@@ -482,7 +483,7 @@ public partial class MainWindow : Window
         return new SolidColorBrush(col);
     }
 
-    private UIElement CreateClipCard(FileInfo clip, string gameName)
+    private UIElement CreateClipCard(FileInfo clip, string gameName, string? title = null)
     {
         var card = new System.Windows.Controls.Border
         {
@@ -596,7 +597,7 @@ public partial class MainWindow : Window
         var titleGrid = new System.Windows.Controls.Grid { Margin = new Thickness(14, 14, 12, 0) };
         var titleText = new System.Windows.Controls.TextBlock
         {
-            Text = ClipTitle(clip, gameName),
+            Text = !string.IsNullOrWhiteSpace(title) ? title! : ClipTitle(clip, gameName),
             Foreground = System.Windows.Media.Brushes.White,
             FontSize = 15,
             FontWeight = FontWeights.SemiBold,

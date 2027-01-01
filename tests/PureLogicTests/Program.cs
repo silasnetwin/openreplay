@@ -78,6 +78,8 @@ try
 
         library.Rename(noSidecar, "Desktop", "Renamed");
         Check(ClipMetadata.TryReadForVideo(noSidecar)?.Title == "Renamed", "ClipLibrary.Rename persists title");
+        Check(library.List(root).Single(c => c.File.FullName == noSidecar).Title == "Renamed",
+            "ClipLibrary.List exposes saved title");
     }
     finally
     {

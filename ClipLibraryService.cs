@@ -4,7 +4,7 @@ using System.Text;
 
 namespace OpenReplay;
 
-public sealed record ClipLibraryEntry(FileInfo File, string Game);
+public sealed record ClipLibraryEntry(FileInfo File, string Game, string? Title = null);
 
 /// <summary>Filesystem and metadata operations for the clip library.</summary>
 public sealed class ClipLibraryService
@@ -20,7 +20,14 @@ public sealed class ClipLibraryService
             .Select(path => new FileInfo(path))
             .OrderByDescending(file => file.LastWriteTimeUtc)
             .Take(limit)
-            .Select(file => new ClipLibraryEntry(file, GameDetector.ResolveGameForClip(file.FullName)))
+            .Select(file =>
+            {
+                var meta = ClipMetadata.TryReadForVideo(file.FullName);
+                string game = !string.IsNullOrWhiteSpace(meta?.Game)
+                    ? meta!.Game!
+                    : GameDetector.ResolveGameForClip(file.FullName);
+                return new ClipLibraryEntry(file, game, meta?.Title);
+            })
             .ToList();
     }
 

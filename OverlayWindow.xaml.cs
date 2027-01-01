@@ -530,8 +530,19 @@ public partial class OverlayWindow : Window
         CardBorderEl.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(borderA, 0xFF, 0xFF, 0xFF));
     }
 
+    private bool _hasBeenClosed;
+    /// <summary>True once Close() has really run; a closed WPF window can never be shown again.</summary>
+    public bool HasBeenClosed => _hasBeenClosed;
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _hasBeenClosed = true;
+        base.OnClosed(e);
+    }
+
     public void ShowOverlay()
     {
+        if (_hasBeenClosed) return; // App recreates the overlay instead of showing a closed one
         PositionTopCenterIfNeeded();
         Show();
         Opacity = 1;

@@ -124,34 +124,9 @@ public partial class App : System.Windows.Application
         }
 
         _cfg = Config.Load();
-        _main = new MainWindow(_cfg);
-        _overlay = new OverlayWindow();
-        _overlay.Init(_cfg);
         _toast = new ToastWindow();
-        _main.SetToast(_toast);
-
-        _main.SettingsChanged += () => _ = ApplySettings(restart: true);
-        _main.HotkeyChanged += () => _ = ApplySettings(restart: false);
-        _main.GlassChanged += () =>
-        {
-            _overlay?.ApplyGlassFromConfig();
-            _toast?.ApplyGlassIntensity(_cfg);
-        };
-        _main.SaveRequested += () => _ = SaveClipFlow();
-        _main.OverlayRequested += () => Dispatcher.Invoke(() =>
-        {
-            _overlay?.ShowOverlay();
-            if (!string.IsNullOrWhiteSpace(_lastStatus)) _overlay?.SetStatus(_lastStatus);
-            _overlay?.Activate();
-        });
-        _main.RetryCaptureRequested += () => _ = StartBufferFromToastAsync();
-        _main.UpdateCheckRequested += () => _ = CheckForUpdatesAsync(manual: true);
-        _overlay.SettingsChanged += () => _ = ApplySettings(restart: true);
-        _overlay.HotkeyChanged += () => _ = ApplySettings(restart: false);
-        _overlay.PersistOnly += () => _ = ApplySettings(restart: false);
-        _overlay.SaveRequested += () => _ = SaveClipFlow();
-        _overlay.RetryRequested += () => _ = StartBufferFromToastAsync();
-        _overlay.OpenSettingsRequested += () => Dispatcher.Invoke(() => _main?.ShowSettingsTab());
+        _main = CreateMainWindow();
+        _overlay = CreateOverlay();
         _hotkeys = new HotkeyService();
         _hotkeys.Pressed += id =>
         {
@@ -173,6 +148,72 @@ public partial class App : System.Windows.Application
         _main.Show(); // flagship window on launch; closing hides to tray
         _overlay.FadeIn(); // show overlay so settings are immediately accessible
         _ = CheckForUpdatesOnStartupAsync();
+    }
+
+    private MainWindow CreateMainWindow()
+    {
+        var main = new MainWindow(_cfg);
+        if (_toast != null) main.SetToast(_toast);
+        main.SettingsChanged += () => _ = ApplySettings(restart: true);
+        main.HotkeyChanged += () => _ = ApplySettings(restart: false);
+        main.GlassChanged += () =>
+        {
+            _overlay?.ApplyGlassFromConfig();
+            _toast?.ApplyGlassIntensity(_cfg);
+        };
+        main.SaveRequested += () => _ = SaveClipFlow();
+        main.OverlayRequested += () => Dispatcher.Invoke(() =>
+        {
+            var overlay = EnsureOverlay();
+            overlay.ShowOverlay();
+            if (!string.IsNullOrWhiteSpace(_lastStatus)) overlay.SetStatus(_lastStatus);
+            overlay.Activate();
+        });
+        main.RetryCaptureRequested += () => _ = StartBufferFromToastAsync();
+        main.UpdateCheckRequested += () => _ = CheckForUpdatesAsync(manual: true);
+        return main;
+    }
+
+    private OverlayWindow CreateOverlay()
+    {
+        var overlay = new OverlayWindow();
+        overlay.Init(_cfg);
+        overlay.SettingsChanged += () => _ = ApplySettings(restart: true);
+        overlay.HotkeyChanged += () => _ = ApplySettings(restart: false);
+        overlay.PersistOnly += () => _ = ApplySettings(restart: false);
+        overlay.SaveRequested += () => _ = SaveClipFlow();
+        overlay.RetryRequested += () => _ = StartBufferFromToastAsync();
+        overlay.OpenSettingsRequested += () => Dispatcher.Invoke(() => EnsureMainWindow().ShowSettingsTab());
+        return overlay;
+    }
+
+    // A WPF window that was really closed (Close()) can never be shown again -
+    // Show()/Visibility then throws "…after a Window has been closed". The main
+    // window normally only hides to the tray, but if it ever does get closed,
+    // recreate it instead of crashing on the next tray/hotkey interaction.
+    private MainWindow EnsureMainWindow()
+    {
+        if (_main == null || _main.HasBeenClosed) _main = CreateMainWindow();
+        return _main;
+    }
+
+    private OverlayWindow EnsureOverlay()
+    {
+        if (_overlay == null || _overlay.HasBeenClosed) _overlay = CreateOverlay();
+        return _overlay;
+    }
+
+    private void ShowMainWindow(bool refreshClips = true)
+    {
+        try
+        {
+            var main = EnsureMainWindow();
+            if (main.WindowState == WindowState.Minimized) main.WindowState = WindowState.Normal;
+            if (!main.IsVisible) main.Show();
+            main.Activate();
+            if (refreshClips) main.RefreshClips();
+        }
+        catch (InvalidOperationException ex) { Log(ex); }
     }
 
     private bool _updateBusy;
@@ -462,8 +503,8 @@ public partial class App : System.Windows.Application
 
     private void ToggleOverlay()
     {
-        if (_overlay == null) return;
-        _overlay.ToggleFade();
+        try { EnsureOverlay().ToggleFade(); }
+        catch (InvalidOperationException ex) { Log(ex); }
     }
 
     private void SetupTray()
@@ -485,7 +526,7 @@ public partial class App : System.Windows.Application
 
         var menu = new Forms.ContextMenuStrip();
         var open = new Forms.ToolStripMenuItem("Open Settings / Clips");
-        open.Click += (_, _) => Dispatcher.Invoke(() => { _main!.Show(); _main.Activate(); _main.RefreshClips(); });
+        open.Click += (_, _) => { try { Dispatcher.Invoke(() => ShowMainWindow()); } catch (Exception ex) { Log(ex); } };
         var save = new Forms.ToolStripMenuItem("Save Clip Now");
         save.Click += (_, _) => _ = SaveClipFlow();
         _pauseItem = new Forms.ToolStripMenuItem("Pause Capture");
@@ -504,7 +545,7 @@ public partial class App : System.Windows.Application
             else await RestartRecorder();
         };
         var overlayItem = new Forms.ToolStripMenuItem("Toggle Overlay");
-        overlayItem.Click += (_, _) => Dispatcher.Invoke(ToggleOverlay);
+        overlayItem.Click += (_, _) => { try { Dispatcher.Invoke(ToggleOverlay); } catch (Exception ex) { Log(ex); } };
         var folder = new Forms.ToolStripMenuItem("Open Clips Folder");
         folder.Click += (_, _) => global::OpenReplay.MainWindow.OpenFolder(_cfg.OutputFolder);
         var updates = new Forms.ToolStripMenuItem("Check for Updates");
@@ -517,11 +558,13 @@ public partial class App : System.Windows.Application
         {
             Icon = icon, Text = "OpenReplay", Visible = true, ContextMenuStrip = menu,
         };
-        _tray.DoubleClick += (_, _) => Dispatcher.Invoke(() => { _main!.Show(); _main.Activate(); });
+        _tray.DoubleClick += (_, _) => { try { Dispatcher.Invoke(() => ShowMainWindow()); } catch (Exception ex) { Log(ex); } };
         _tray.MouseClick += (_, me) =>
         {
             if (me.Button == Forms.MouseButtons.Left)
-                Dispatcher.Invoke(() => { _main!.Show(); _main.Activate(); _main.RefreshClips(); });
+            {
+                try { Dispatcher.Invoke(() => ShowMainWindow()); } catch (Exception ex) { Log(ex); }
+            }
         };
     }
 

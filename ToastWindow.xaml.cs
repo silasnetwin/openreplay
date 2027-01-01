@@ -93,9 +93,20 @@ public void ApplyGlassIntensity(Config? cfg)
         ToastCard.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(borderA, 0xFF, 0xFF, 0xFF));
     }
 
+    private bool _hasBeenClosed;
+    /// <summary>True once Close() has really run; a closed WPF window can never be shown again.</summary>
+    public bool HasBeenClosed => _hasBeenClosed;
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _hasBeenClosed = true;
+        base.OnClosed(e);
+    }
+
     private void ShowInternal(string title, string? sub, IReadOnlyList<ToastPart>? parts, Config? cfg, bool force, ToastKind kind, ToastAction? action, TimeSpan duration)
     {
         if (!force && cfg?.ToastEnabled == false) return;
+        if (_hasBeenClosed) return; // a closed window can never be shown again - drop the toast instead of crashing
 
         _action = action;
         _actionRunning = false;
@@ -133,7 +144,8 @@ public void ApplyGlassIntensity(Config? cfg)
         if (!IsVisible)
         {
             PrepareForShow();
-            Show();
+            try { Show(); }
+            catch (InvalidOperationException) { _hasBeenClosed = true; return; }
         }
 
         Dispatcher.InvokeAsync(() =>

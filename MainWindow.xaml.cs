@@ -153,12 +153,38 @@ public partial class MainWindow : Window
     public event Action? UpdateCheckRequested;
     public bool ForceClose { get; set; }
 
+    private bool _hasBeenClosed;
+    /// <summary>True once Close() has really run; a closed WPF window can never be shown again.</summary>
+    public bool HasBeenClosed => _hasBeenClosed;
+
+    // Closing the main window hides it to the tray (the app keeps running);
+    // only a forced close (tray Exit / update install) really closes it.
+    // Without this, the window was truly closed and every later tray
+    // _main.Show() threw: "Visibility ... after a Window has been closed".
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (!ForceClose)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+        base.OnClosing(e);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _hasBeenClosed = true;
+        base.OnClosed(e);
+    }
+
     public void SetToast(ToastWindow toast) => _toast = toast;
 
     private void SaveClipNowBtn_ClickProxy(object sender, RoutedEventArgs e) => SaveRequested?.Invoke();
 
     public void ShowSettingsTab()
     {
+        if (_hasBeenClosed) return; // App recreates the window instead of showing a closed one
         Show();
         WindowState = WindowState == WindowState.Minimized ? WindowState.Normal : WindowState;
         ShowTab("Settings");

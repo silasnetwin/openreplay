@@ -4,6 +4,15 @@ All notable changes to OpenReplay are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## [1.6.1] - 2027-01-01
+
+### Fixed
+- Crash dialog ("Visibility … after a Window has been closed") when closing
+  the main window with the X button and then using the tray icon: the main
+  window is now hidden to the tray on close instead of being closed for
+  good, and tray/hotkey entry points recreate windows instead of ever
+  showing a closed one. Same guards applied to overlay and toasts.
+
 ## [1.6.0] - 2027-01-01
 
 ### Added
@@ -81,6 +90,7 @@ behind most of the fixes above — every PR was reviewed and merged.
 - In-app auto updater via GitHub Releases (startup + tray menu check),
   per-user installer via `scripts/install.ps1`.
 
+[1.6.1]: https://github.com/silasnetwin/openreplay/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/silasnetwin/openreplay/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/silasnetwin/openreplay/compare/v1.4.2...v1.5.0
 [1.4.2]: https://github.com/silasnetwin/openreplay/releases/tag/v1.4.2

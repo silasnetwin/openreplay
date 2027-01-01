@@ -617,7 +617,7 @@ public partial class MainWindow : Window
             metaPanel.Children.Add(new System.Windows.Shapes.Path
             {
                 Data = monGeo,
-                Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8A, 0x8A, 0x8A)),
+                Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3)),
                 StrokeThickness = 1.6,
                 Width = 14,
                 Height = 14,

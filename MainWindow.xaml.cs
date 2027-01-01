@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private string _selectedGameFilter = "Alle";
     private string _clipSearchText = "";
     private string _sortMode = "newest";
+    private int _refreshGeneration;
 
     public MainWindow(Config cfg)
     {
@@ -325,15 +326,25 @@ public partial class MainWindow : Window
         if (HotkeyStatusText != null) HotkeyStatusText.Text = status;
     }
 
-        public void RefreshClips()
+    public void RefreshClips()
     {
         if (ClipListPanel == null || EmptyStatePanel == null) return;
+        _ = RefreshClipsAsync();
+    }
+
+    private async Task RefreshClipsAsync()
+    {
+        // Scan the folder and read sidecars off the UI thread so large libraries do
+        // not freeze the window. A newer refresh wins over an older, slower scan.
+        int generation = ++_refreshGeneration;
+        string folder = _cfg.OutputFolder;
+        List<ClipLibraryEntry> clips;
+        try { clips = await Task.Run(() => _clipLibrary.List(folder, int.MaxValue).ToList()); }
+        catch { return; }
+        if (generation != _refreshGeneration) return;
 
         _allClips.Clear();
-        // Show the whole library; the default limit (60) silently hid older clips (#12).
-        try { _allClips.AddRange(_clipLibrary.List(_cfg.OutputFolder, int.MaxValue)); }
-        catch { }
-
+        _allClips.AddRange(clips);
         BuildGameFilterPills();
         ApplyClipFilter();
     }

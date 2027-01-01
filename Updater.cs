@@ -201,6 +201,7 @@ public static class Updater
         Directory.CreateDirectory(UpdateDir);
         string scriptPath = Path.Combine(UpdateDir, "apply-update.ps1");
 
+        string backupDir = installDir.TrimEnd('\\', '/') + ".bak";
         string lines = string.Join("\n", new[]
         {
             "$ErrorActionPreference = 'Continue'",
@@ -208,13 +209,33 @@ public static class Updater
             "Start-Sleep -Seconds 2",
             $"$src = '{stagingRoot.Replace("'", "''")}'",
             $"$dst = '{installDir.Replace("'", "''")}'",
+            $"$backup = '{backupDir.Replace("'", "''")}'",
             $"$exe = '{exePath.Replace("'", "''")}'",
             $"$log = '{LogPath.Replace("'", "''")}'",
+            "function Write-Log([string]$m) { try { Add-Content -Path $log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $m) } catch {} }",
             "try { Get-Process ffmpeg -ErrorAction Stop | Where-Object { $_.Path -and $_.Path.StartsWith($dst) } | Stop-Process -Force } catch {}",
             "Start-Sleep -Milliseconds 600",
-            "try { Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force -ErrorAction Stop; Add-Content $log 'apply copy ok' } catch { Add-Content $log ('apply copy failed: ' + $_.Exception.Message) }",
-            "try { Remove-Item $src -Recurse -Force -ErrorAction Stop } catch {}",
-            "try { Start-Process -FilePath $exe -ErrorAction Stop } catch { Add-Content $log ('relaunch failed: ' + $_.Exception.Message) }",
+            "$failed = $false",
+            "try {",
+            "    if (Test-Path $backup) { Remove-Item -Path $backup -Recurse -Force -ErrorAction Stop }",
+            "    if (Test-Path $dst) { Rename-Item -Path $dst -NewName (Split-Path $backup -Leaf) -ErrorAction Stop }",
+            "    Write-Log 'apply: install folder moved to backup'",
+            "    New-Item -ItemType Directory -Path $dst -Force -ErrorAction Stop | Out-Null",
+            "    Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force -ErrorAction Stop",
+            "    Write-Log 'apply copy ok'",
+            "} catch {",
+            "    $failed = $true",
+            "    Write-Log ('apply copy failed: ' + $_.Exception.Message)",
+            "    try {",
+            "        if (Test-Path $dst) { Remove-Item -Path $dst -Recurse -Force -ErrorAction SilentlyContinue }",
+            "        if (Test-Path $backup) { Rename-Item -Path $backup -NewName (Split-Path $dst -Leaf) -ErrorAction Stop; Write-Log 'rollback: backup restored' }",
+            "    } catch { Write-Log ('rollback failed: ' + $_.Exception.Message) }",
+            "}",
+            "if (-not $failed) {",
+            "    try { Remove-Item -Path $src -Recurse -Force -ErrorAction Stop } catch { Write-Log ('staging cleanup failed: ' + $_.Exception.Message) }",
+            "    try { Remove-Item -Path $backup -Recurse -Force -ErrorAction Stop; Write-Log 'backup removed' } catch { Write-Log ('backup cleanup failed: ' + $_.Exception.Message) }",
+            "}",
+            "try { Start-Process -FilePath $exe -WorkingDirectory $dst -ErrorAction Stop } catch { Write-Log ('relaunch failed: ' + $_.Exception.Message) }",
         });
         File.WriteAllText(scriptPath, lines);
 
@@ -224,6 +245,7 @@ public static class Updater
         {
             UseShellExecute = false,
             CreateNoWindow = true,
+            WorkingDirectory = UpdateDir,
         };
         Process.Start(psi);
     }

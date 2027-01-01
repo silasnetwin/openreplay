@@ -896,6 +896,19 @@ public partial class MainWindow : Window
         return $"{mb.ToString("0.#", ci)} MB";
     }
 
+    private static bool TryParseResolution(string? text, out string normalized)
+    {
+        normalized = "";
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        string[] parts = text.Trim().ToLowerInvariant().Split('x');
+        if (parts.Length != 2 ||
+            !int.TryParse(parts[0], out int w) || !int.TryParse(parts[1], out int h) ||
+            w < 16 || h < 16 || w > 16384 || h > 16384)
+            return false;
+        normalized = $"{w}x{h}";
+        return true;
+    }
+
     private static string ResolutionShort(string res) => res switch
     {
         "3840x2160" => "4K",
@@ -1465,10 +1478,16 @@ public partial class MainWindow : Window
         _cfg.CaptureMode = CfgCaptureModeCombo.SelectedIndex == 1 ? CaptureMode.Window : CaptureMode.Desktop;
         if (CfgMonitorCombo.SelectedIndex >= 0) _cfg.CaptureMonitor = CfgMonitorCombo.SelectedIndex;
         _cfg.CaptureWindowTitle = CfgWindowCombo.Text?.Trim() ?? "";
-        _cfg.Resolution = string.IsNullOrWhiteSpace(CfgResolutionCombo.Text) ? _cfg.Resolution : CfgResolutionCombo.Text.Trim();
-        if (int.TryParse(CfgFpsCombo.Text, out int fps)) _cfg.Fps = fps;
-        if (int.TryParse(CfgBitrateCombo.Text, out int br)) _cfg.BitrateMbps = br;
-        if (int.TryParse(CfgBufferCombo.Text, out int buf)) _cfg.BufferSeconds = buf;
+        // The combo boxes are editable: keep the old value when the typed value would
+        // make ffmpeg fail (e.g. fps=0, bitrate=-5, resolution="full hd").
+        string resolutionInput = CfgResolutionCombo.Text?.Trim() ?? "";
+        if (resolutionInput.Equals("Native", StringComparison.OrdinalIgnoreCase))
+            _cfg.Resolution = "Native";
+        else if (TryParseResolution(resolutionInput, out string resolution))
+            _cfg.Resolution = resolution;
+        if (int.TryParse(CfgFpsCombo.Text, out int fps) && fps is >= 15 and <= 240) _cfg.Fps = fps;
+        if (int.TryParse(CfgBitrateCombo.Text, out int br) && br is >= 1 and <= 200) _cfg.BitrateMbps = br;
+        if (int.TryParse(CfgBufferCombo.Text, out int buf) && buf is >= 5 and <= 600) _cfg.BufferSeconds = buf;
 
         if (CfgSystemAudioCombo.SelectedItem is Recorder.AudioDeviceInfo ad) _cfg.AudioDeviceId = ad.Id;
         if (CfgMicCombo.SelectedItem is Recorder.AudioDeviceInfo md && int.TryParse(md.Id, out int micIdx)) _cfg.MicDevice = micIdx;

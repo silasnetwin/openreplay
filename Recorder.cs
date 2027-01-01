@@ -55,6 +55,9 @@ public sealed class Recorder : IDisposable
     private static string FfmpegLogPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenReplay", "ffmpeg_last.log");
     private static string CaptureLogPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenReplay", "capture.log");
 
+    private const long MaxCaptureLogBytes = 2 * 1024 * 1024;
+    private static readonly object CaptureLogGate = new();
+
     public static void AppendCaptureLog(string message)
         => AppendCaptureLog(CaptureLogPath, message);
 
@@ -62,9 +65,20 @@ public sealed class Recorder : IDisposable
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.AppendAllText(path,
-                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+            lock (CaptureLogGate)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                // Keep the log small: rotate to <name>.old once it passes 2 MB.
+                try
+                {
+                    var fi = new FileInfo(path);
+                    if (fi.Exists && fi.Length > MaxCaptureLogBytes)
+                        File.Move(path, path + ".old", overwrite: true);
+                }
+                catch { }
+                File.AppendAllText(path,
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+            }
         }
         catch { }
     }

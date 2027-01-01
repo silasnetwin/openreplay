@@ -167,6 +167,7 @@ public sealed class Config
                     c.SettingsVersion = 5;
                     changed = true;
                 }
+                if (c.Normalize()) changed = true;
                 if (changed) c.Save();
                 return c;
             }
@@ -203,6 +204,81 @@ public sealed class Config
             File.Move(tmp, FilePath, overwrite: true);
         }
         catch { }
+    }
+
+    /// <summary>
+    /// Clamps values loaded from disk to the ranges the UI/ffmpeg can handle.
+    /// Returns true when at least one value had to be changed.
+    /// </summary>
+    public bool Normalize()
+    {
+        bool changed = false;
+        changed |= SetIfChanged(Math.Clamp(BufferSeconds, 5, 600), BufferSeconds, v => BufferSeconds = v);
+        changed |= SetIfChanged(Math.Clamp(Fps, 15, 240), Fps, v => Fps = v);
+        changed |= SetIfChanged(Math.Clamp(BitrateMbps, 1, 200), BitrateMbps, v => BitrateMbps = v);
+        changed |= SetIfChanged(Math.Clamp(MicDevice, 0, 64), MicDevice, v => MicDevice = v);
+        changed |= SetIfChanged(Math.Clamp(CaptureMonitor, 0, 32), CaptureMonitor, v => CaptureMonitor = v);
+        changed |= SetIfChanged(ClampRange(SysGain, 0, 4, 1.0), SysGain, v => SysGain = v);
+        changed |= SetIfChanged(ClampRange(MicGain, 0, 4, 1.0), MicGain, v => MicGain = v);
+        changed |= SetIfChanged(ClampRange(HudOpacity, 0.1, 1, 0.94), HudOpacity, v => HudOpacity = v);
+        changed |= SetIfChanged(ClampRange(GlassIntensity, 0, 1, 0.35), GlassIntensity, v => GlassIntensity = v);
+
+        string resolution = NormalizeResolution(Resolution);
+        if (resolution != Resolution) { Resolution = resolution; changed = true; }
+
+        string encoder = (Encoder ?? "").Trim();
+        if (!EncoderValues.Contains(encoder)) encoder = "Auto";
+        if (encoder != Encoder) { Encoder = encoder; changed = true; }
+
+        string toastPos = (ToastPosition ?? "").Trim();
+        if (!ToastPositions.Contains(toastPos)) toastPos = "TopRight";
+        if (toastPos != ToastPosition) { ToastPosition = toastPos; changed = true; }
+
+        changed |= NormalizeHotkey(SaveHotkey);
+        changed |= NormalizeHotkey(OverlayHotkey);
+        return changed;
+    }
+
+    private static readonly HashSet<string> EncoderValues = new(StringComparer.OrdinalIgnoreCase)
+    { "Auto", "h264_nvenc", "h264_amf", "h264_qsv", "libx264" };
+    private static readonly HashSet<string> ToastPositions = new(StringComparer.OrdinalIgnoreCase)
+    { "TopRight", "TopLeft", "BottomRight", "BottomLeft", "TopCenter" };
+
+    private static bool NormalizeHotkey(Hotkey? hk)
+    {
+        if (hk == null) return false;
+        bool changed = false;
+        uint mods = hk.Mods & 0x0F;
+        if (mods != hk.Mods) { hk.Mods = mods; changed = true; }
+        uint vk = hk.Vk <= 0xFF ? hk.Vk : 0;
+        if (vk != hk.Vk) { hk.Vk = vk; changed = true; }
+        return changed;
+    }
+
+    private static string NormalizeResolution(string? value)
+    {
+        string raw = (value ?? "").Trim();
+        if (raw.Equals("Native", StringComparison.OrdinalIgnoreCase)) return "Native";
+        var parts = raw.ToLowerInvariant().Split('x');
+        if (parts.Length == 2 &&
+            int.TryParse(parts[0], out int w) && int.TryParse(parts[1], out int h) &&
+            w >= 16 && h >= 16 && w <= 16384 && h <= 16384)
+            return $"{w}x{h}";
+        return "1920x1080";
+    }
+
+    private static double ClampRange(double value, double min, double max, double fallback)
+    {
+        if (double.IsNaN(value) || double.IsInfinity(value)) return fallback;
+        return Math.Clamp(value, min, max);
+    }
+
+    private static bool SetIfChanged<T>(T normalized, T current, Action<T> setter)
+        where T : IEquatable<T>
+    {
+        if (normalized.Equals(current)) return false;
+        setter(normalized);
+        return true;
     }
 
     public Config Clone()

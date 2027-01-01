@@ -45,6 +45,28 @@ try
     clone.Fps = 120;
     Check(clone.Fps == 120 && defaults.Fps == 60, "Config.Clone is independent");
 
+    // --- Config.Normalize clamps invalid persisted values ---
+    var bad = new Config
+    {
+        BufferSeconds = -5, Fps = 9999, BitrateMbps = 0, Resolution = "full hd",
+        SysGain = 99, MicGain = double.NaN, GlassIntensity = 5, HudOpacity = -1,
+        MicDevice = -3, CaptureMonitor = -1, Encoder = "bogus", ToastPosition = "Middle",
+        SaveHotkey = new Hotkey { Mods = 0xFFFFFFFF, Vk = 9999 }
+    };
+    Check(bad.Normalize(), "Config.Normalize reports changes for invalid values");
+    Check(bad.BufferSeconds == 5 && bad.Fps == 240 && bad.BitrateMbps == 1 && bad.Resolution == "1920x1080",
+        "Config.Normalize clamps capture ranges and resolution");
+    Check(bad.SysGain == 4 && bad.MicGain == 1 && bad.GlassIntensity == 1 && bad.HudOpacity == 0.1,
+        "Config.Normalize clamps gains and opacity");
+    Check(bad.MicDevice == 0 && bad.CaptureMonitor == 0 && bad.Encoder == "Auto" && bad.ToastPosition == "TopRight",
+        "Config.Normalize fixes devices, encoder and toast position");
+    Check(bad.SaveHotkey.Mods == 0x0F && bad.SaveHotkey.Vk == 0, "Config.Normalize masks invalid hotkey values");
+    Check(!bad.Normalize(), "Config.Normalize is stable after the first pass");
+    var custom = new Config { Resolution = "2560x1440", Encoder = "libx264", ToastPosition = "BottomLeft" };
+    Check(!custom.Normalize() && custom.Resolution == "2560x1440", "Config.Normalize keeps valid custom values");
+    var upper = new Config { Resolution = "2560X1440" };
+    Check(upper.Normalize() && upper.Resolution == "2560x1440", "Config.Normalize lowercases resolution separators");
+
     // --- GameDetector / clip metadata via sidecars ---
     string root = Path.Combine(Path.GetTempPath(), "OpenReplay", "PureLogicTests", Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(root);

@@ -253,7 +253,14 @@ public partial class ClipEditorWindow : Window
         SelectionText.Text = $"Auswahl: {Fmt(_startSec)}–{Fmt(_endSec)} · {Fmt(_endSec - _startSec)}";
         UpdateTimelineRuler();
 
-        double w = Math.Max(0, RangeCanvas.ActualWidth);
+        double w = RangeCanvas.ActualWidth;
+        if (w < 10)
+        {
+            // Not laid out yet (common on first open) - retry after layout so the
+            // timeline/handles never stay invisible at width 0.
+            Dispatcher.BeginInvoke(new Action(SyncTrimUi), DispatcherPriority.Loaded);
+            return;
+        }
         double x1 = (_durationSec > 0 ? _startSec / _durationSec : 0) * w;
         double x2 = (_durationSec > 0 ? _endSec / _durationSec : 1) * w;
         Canvas.SetTop(StartThumb, 0);

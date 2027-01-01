@@ -136,11 +136,11 @@
                     </StackPanel>
                 </Grid>
 
-                <Border Grid.Row="1" Margin="0,10,0,0" CornerRadius="8" ClipToBounds="True" Background="#000000"
+                <Border Grid.Row="1" Margin="0,10,0,0" MinHeight="88" CornerRadius="8" ClipToBounds="True" Background="#000000"
                         BorderBrush="#33FFFFFF" BorderThickness="1">
-                    <Grid>
+                    <Grid MinHeight="88">
                         <Image x:Name="FilmstripImage" Stretch="Fill" Opacity="0.78"/>
-                        <Canvas x:Name="RangeCanvas" Background="Transparent" ClipToBounds="True"
+                        <Canvas x:Name="RangeCanvas" Height="78" MinHeight="78" VerticalAlignment="Top" Background="Transparent" ClipToBounds="True"
                                 ToolTip="Klicke zum Springen. Ziehe die großen grünen Griffe für Start und Ende."
                                 AutomationProperties.Name="Timeline. Klicken zum Springen; Start und Ende ziehen"
                                 AutomationProperties.HelpText="Der grüne Bereich wird behalten. Die abgedunkelten Bereiche werden beim Schnitt entfernt.">

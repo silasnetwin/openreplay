@@ -140,18 +140,18 @@
                     <ControlTemplate TargetType="CheckBox">
                         <StackPanel Orientation="Horizontal" Background="Transparent">
                             <Border x:Name="Box" Width="18" Height="18" CornerRadius="5" Background="#0F1318" BorderBrush="#3A4452" BorderThickness="1" VerticalAlignment="Center">
-                                <Path x:Name="Check" Data="{DynamicResource IcoCheck}" Stroke="#062117" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="11" Height="11" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                <Path x:Name="Check" Data="{DynamicResource IcoCheck}" Stroke="#10140C" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="11" Height="11" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
                             </Border>
                             <ContentPresenter Margin="9,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="#19C37D"/>
-                                <Setter TargetName="Box" Property="BorderBrush" Value="#19C37D"/>
+                                <Setter TargetName="Box" Property="Background" Value="{StaticResource Accent}"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/>
                                 <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Box" Property="BorderBrush" Value="#4EDEA3"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AccentHover}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.5"/>
@@ -182,7 +182,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#19C37D"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.55"/>
@@ -199,9 +199,9 @@
         <Style TargetType="ToggleButton">
             <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
         </Style>
-        <!-- Slim modern slider: 4px track, indigo fill, 14px glowing thumb -->
+        <!-- Slim modern slider: 4px track, lime fill, 14px glowing thumb -->
         <Style x:Key="SliderTrackDecrease" TargetType="RepeatButton">
-            <Setter Property="Background" Value="#19C37D"/>
+            <Setter Property="Background" Value="{StaticResource Accent}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Height" Value="4"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -214,7 +214,7 @@
             </Setter>
         </Style>
         <Style x:Key="SliderTrackIncrease" TargetType="RepeatButton">
-            <Setter Property="Background" Value="#1F2630"/>
+            <Setter Property="Background" Value="#2E2E30"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Height" Value="4"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -232,10 +232,10 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Thumb">
-                        <Border x:Name="Bd" Width="14" Height="14" CornerRadius="7" Background="White" BorderBrush="#19C37D" BorderThickness="2"
+                        <Border x:Name="Bd" Width="14" Height="14" CornerRadius="7" Background="White" BorderBrush="{StaticResource Accent}" BorderThickness="2"
                                 RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Border.RenderTransform>
-                            <Border.Effect><DropShadowEffect Color="#19C37D" BlurRadius="6" ShadowDepth="0" Opacity="0.7"/></Border.Effect>
+                            <Border.Effect><DropShadowEffect Color="#BFF83E" BlurRadius="6" ShadowDepth="0" Opacity="0.7"/></Border.Effect>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -250,8 +250,8 @@
         </Style>
         <Style TargetType="Slider">
             <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusVisual}"/>
-            <Setter Property="Foreground" Value="#19C37D"/>
-            <Setter Property="Background" Value="#1F2630"/>
+            <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+            <Setter Property="Background" Value="#2E2E30"/>
             <Setter Property="Height" Value="20"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Template">
